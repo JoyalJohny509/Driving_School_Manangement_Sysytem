@@ -30,10 +30,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { useRole } from '@/context/RoleContext'
 import { useQueryClient } from '@tanstack/react-query'
 import { officeApi } from '@/features/office/api/officeApi'
 import { officeKeys } from '@/features/office/hooks/useOfficeQueries'
@@ -62,7 +64,6 @@ const BookingStage3D = lazy(
 )
 const SkillRater3D = lazy(() => import('@/components/three/SkillRater3D'))
 
-const TODAY = new Date().toISOString().split('T')[0]
 
 const STATUS_BADGE: Record<
   ScheduledLessonStatus,
@@ -120,13 +121,37 @@ function isWithinThreeHours(dateStr: string, startTime: string): boolean {
 }
 
 export function InstructorTodaySchedulePage() {
+  const { role, user } = useRole()
   const queryClient = useQueryClient()
   const { data: lessons, isLoading, isError, refetch } = useScheduledLessons()
   const { data: instructors = [] } = useInstructors()
   const { data: vehicles = [] } = useVehicles()
   const updateStatus = useUpdateLessonStatus()
 
-  const [selectedInstructorId, setSelectedInstructorId] = useState('INS-03')
+  const istToday = useMemo(
+    () =>
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+        new Date()
+      ),
+    []
+  )
+  const istTomorrow = useMemo(() => {
+    const d = new Date(`${istToday}T00:00:00+05:30`)
+    d.setDate(d.getDate() + 1)
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d)
+  }, [istToday])
+
+  const [selectedInstructorId, setSelectedInstructorId] = useState('')
+  const [viewMode, setViewMode] = useState<'today' | 'tomorrow' | 'upcoming' | 'date'>('today')
+  const [selectedDate, setSelectedDate] = useState(istToday)
+
+  const canSwitchInstructor = role === 'office' || role === 'owner'
+  const effectiveInstructorId = useMemo(() => {
+    if (role === 'instructor') {
+      return user.instructorId ?? instructors[0]?.id ?? ''
+    }
+    return selectedInstructorId || instructors[0]?.id || ''
+  }, [role, user.instructorId, selectedInstructorId, instructors])
   const [noteTarget, setNoteTarget] = useState<ScheduledLesson | null>(null)
   const [noteText, setNoteText] = useState('')
   const [noteRating, setNoteRating] = useState(4)
@@ -144,14 +169,28 @@ export function InstructorTodaySchedulePage() {
   const todaysLessons = useMemo(() => {
     if (!lessons) return []
     return lessons
-      .filter(
-        (l) => l.date === TODAY && l.instructorId === selectedInstructorId
+      .filter((l) => {
+        if (effectiveInstructorId && l.instructorId !== effectiveInstructorId) {
+          return false
+        }
+        if (viewMode === 'upcoming') {
+          return l.date >= istToday
+        }
+        const target =
+          viewMode === 'today'
+            ? istToday
+            : viewMode === 'tomorrow'
+              ? istTomorrow
+              : selectedDate
+        return l.date === target
+      })
+      .sort((a, b) =>
+        `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`)
       )
-      .sort((a, b) => a.startTime.localeCompare(b.startTime))
-  }, [lessons, selectedInstructorId])
+  }, [lessons, effectiveInstructorId, viewMode, selectedDate, istToday, istTomorrow])
 
   useEffect(() => {
-    if (todaysLessons.length > 0) {
+    if (todaysLessons.length > 0 && effectiveInstructorId) {
       const mapped: CachedScheduleLesson[] = todaysLessons.map((l) => ({
         id: l.id,
         timeSlot: formatTimeRange(l.startTime, l.durationMinutes),
@@ -161,15 +200,15 @@ export function InstructorTodaySchedulePage() {
         vehiclePlate: l.vehicleRegistration,
         status: l.status,
       }))
-      void cacheTodaySchedule(TODAY, selectedInstructorId, mapped)
-    } else if (!navigator.onLine) {
-      void getCachedTodaySchedule(TODAY).then((cached) => {
-        if (cached && cached.instructorId === selectedInstructorId) {
+      void cacheTodaySchedule(istToday, effectiveInstructorId, mapped)
+    } else if (!navigator.onLine && effectiveInstructorId) {
+      void getCachedTodaySchedule(istToday).then((cached) => {
+        if (cached && cached.instructorId === effectiveInstructorId) {
           setCachedFallback(cached.lessons)
         }
       })
     }
-  }, [todaysLessons, selectedInstructorId])
+  }, [todaysLessons, effectiveInstructorId, istToday])
 
   const activeCount = todaysLessons.filter(
     (l) => l.status !== 'cancelled'
@@ -239,7 +278,7 @@ export function InstructorTodaySchedulePage() {
   }
 
   const activeInstructor = instructors.find(
-    (i) => i.id === selectedInstructorId
+    (i) => i.id === effectiveInstructorId
   )
   const assignedVehicle =
     vehicles.find((v) => v.id === activeInstructor?.assignedVehicleId) ??
@@ -249,35 +288,92 @@ export function InstructorTodaySchedulePage() {
     <div className="space-y-5">
       {/* Slim Toolbar (no duplicate page title) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground tabular-nums">
-          {TODAY}
-          {activeInstructor
-            ? ` · Shift ${activeInstructor.availableFrom}–${activeInstructor.availableTo} IST`
-            : ''}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="text-sm font-medium text-foreground">
+            {activeInstructor?.name ?? user.name}
+            <span className="ml-2 text-xs font-normal text-muted-foreground tabular-nums">
+              {viewMode === 'upcoming'
+                ? 'Upcoming (IST)'
+                : viewMode === 'today'
+                  ? istToday
+                  : viewMode === 'tomorrow'
+                    ? istTomorrow
+                    : selectedDate}
+              {activeInstructor
+                ? ` · Shift ${activeInstructor.availableFrom}–${activeInstructor.availableTo} IST`
+                : user.shiftStart && user.shiftEnd
+                  ? ` · Shift ${user.shiftStart.slice(0, 5)}–${user.shiftEnd.slice(0, 5)} IST`
+                  : ''}
+            </span>
+          </div>
+        </div>
 
-        <div className="flex items-center gap-2">
-          <Label
-            htmlFor="instructor-select"
-            className="text-xs text-muted-foreground"
-          >
-            Instructor
-          </Label>
-          <Select
-            id="instructor-select"
-            value={selectedInstructorId}
-            onChange={(e) => setSelectedInstructorId(e.target.value)}
-            className="w-60"
-            aria-label="Select instructor"
-          >
-            {instructors
-              .filter((i) => i.status === 'active')
-              .map((inst) => (
-                <option key={inst.id} value={inst.id}>
-                  {inst.name} ({inst.specialization})
-                </option>
-              ))}
-          </Select>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-md border border-border bg-card p-0.5 text-xs">
+            {(
+              [
+                { id: 'today', label: 'Today' },
+                { id: 'tomorrow', label: 'Tomorrow' },
+                { id: 'upcoming', label: 'Upcoming' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setViewMode(opt.id)}
+                className={`rounded px-2.5 py-1 font-medium transition-colors ${
+                  viewMode === opt.id
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <Input
+            type="date"
+            value={
+              viewMode === 'tomorrow'
+                ? istTomorrow
+                : viewMode === 'today'
+                  ? istToday
+                  : selectedDate
+            }
+            onChange={(e) => {
+              setSelectedDate(e.target.value)
+              setViewMode('date')
+            }}
+            className="h-8 w-36 text-xs"
+            aria-label="Filter schedule by date"
+          />
+
+          {canSwitchInstructor && (
+            <div className="flex items-center gap-2">
+              <Label
+                htmlFor="instructor-select"
+                className="text-xs text-muted-foreground"
+              >
+                Instructor
+              </Label>
+              <Select
+                id="instructor-select"
+                value={effectiveInstructorId}
+                onChange={(e) => setSelectedInstructorId(e.target.value)}
+                className="w-56"
+                aria-label="Select instructor"
+              >
+                {instructors
+                  .filter((i) => i.status === 'active')
+                  .map((inst) => (
+                    <option key={inst.id} value={inst.id}>
+                      {inst.name} ({inst.specialization})
+                    </option>
+                  ))}
+              </Select>
+            </div>
+          )}
         </div>
       </div>
 

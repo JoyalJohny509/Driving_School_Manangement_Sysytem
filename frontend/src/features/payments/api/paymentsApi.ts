@@ -1,6 +1,11 @@
 import { officeApi } from '@/features/office/api/officeApi'
 import { apiRequest, USE_MOCKS } from '@/lib/api/client'
 import {
+  mapBackendPayment,
+  type BackendListResponse,
+  type BackendPayment,
+} from '@/lib/api/liveMappers'
+import {
   calculateGstBreakdown,
   DEMO_GST_CONFIG,
 } from '../config/gstConfig'
@@ -15,7 +20,8 @@ const delay = (ms = 100) => new Promise((resolve) => setTimeout(resolve, ms))
 export const paymentsApi = {
   async getPayments(): Promise<PaymentTransaction[]> {
     if (!USE_MOCKS) {
-      return apiRequest<PaymentTransaction[]>('/office/payments')
+      const res = await apiRequest<BackendListResponse<BackendPayment>>('/payments')
+      return res.items.map(mapBackendPayment)
     }
     await delay()
     return [...paymentsStore]
@@ -23,7 +29,34 @@ export const paymentsApi = {
 
   async getLearnerFeeSummaries(): Promise<LearnerFeeSummary[]> {
     if (!USE_MOCKS) {
-      return apiRequest<LearnerFeeSummary[]>('/office/payments/summaries')
+      const res = await apiRequest<BackendListResponse<BackendPayment>>('/payments')
+      const byLearner = new Map<string, LearnerFeeSummary>()
+      for (const row of res.items) {
+        const cur = byLearner.get(row.learner_id) ?? {
+          enrollmentId: row.enrollment_id || row.learner_id,
+          learnerId: row.learner_id,
+          learnerName: row.learner_name || 'Learner',
+          learnerPhone: '',
+          courseName: row.category.replace('_', ' '),
+          totalFee: 0,
+          paidAmount: 0,
+          remainingBalance: 0,
+          installmentCount: 0,
+          paymentStatus: 'paid' as const,
+        }
+        cur.totalFee += row.amount
+        if (row.status === 'paid') cur.paidAmount += row.amount
+        else cur.remainingBalance += row.amount
+        cur.installmentCount += 1
+        cur.paymentStatus =
+          cur.remainingBalance <= 0
+            ? 'paid'
+            : cur.paidAmount > 0
+              ? 'partial'
+              : 'unpaid'
+        byLearner.set(row.learner_id, cur)
+      }
+      return Array.from(byLearner.values())
     }
     const enrollments = await officeApi.getEnrollments()
     return enrollments.map((enr) => {
@@ -56,10 +89,30 @@ export const paymentsApi = {
     values: PaymentRecordFormValues
   ): Promise<PaymentTransaction> {
     if (!USE_MOCKS) {
-      return apiRequest<PaymentTransaction>('/office/payments', {
+      const enrollments = await officeApi.getEnrollments()
+      const enr = enrollments.find((e) => e.id === values.enrollmentId)
+      if (!enr) {
+        throw new Error('Selected enrollment not found')
+      }
+      const row = await apiRequest<BackendPayment>('/payments', {
         method: 'POST',
-        body: values,
+        body: {
+          learner_id: enr.learnerId,
+          enrollment_id: enr.id,
+          amount: Number(values.amount),
+          category:
+            values.category === 'refresher_lesson'
+              ? 'refresher'
+              : values.category,
+          mode:
+            values.paymentMode === 'bank_transfer'
+              ? 'upi'
+              : values.paymentMode,
+          reference_no: values.transactionRef || null,
+          status: 'paid',
+        },
       })
+      return mapBackendPayment(row)
     }
     await delay(100)
 

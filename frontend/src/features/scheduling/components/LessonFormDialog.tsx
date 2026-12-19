@@ -80,6 +80,7 @@ export function LessonFormDialog({
 
   useEffect(() => {
     if (!open) return
+    saveLesson.reset()
     if (rescheduleLesson) {
       reset({
         learnerId: rescheduleLesson.learnerId,
@@ -117,7 +118,15 @@ export function LessonFormDialog({
     } else {
       const firstActiveInst = instructors.find((i) => i.status === 'active')
       const firstAvailVeh =
-        vehicles.find((v) => v.id === firstActiveInst?.assignedVehicleId) ??
+        vehicles.find(
+          (v) =>
+            v.id === firstActiveInst?.assignedVehicleId &&
+            v.vehicleType === 'car' &&
+            v.status !== 'under_maintenance'
+        ) ??
+        vehicles.find(
+          (v) => v.vehicleType === 'car' && v.status !== 'under_maintenance'
+        ) ??
         vehicles.find((v) => v.status !== 'under_maintenance')
       reset({
         learnerId: learners[0]?.id ?? '',
@@ -207,12 +216,17 @@ export function LessonFormDialog({
   void findAlternativeSuggestions
 
   const onSubmit = async (values: LessonFormValues) => {
-    if (conflicts.hasConflict) return
-    await saveLesson.mutateAsync({
-      values,
-      rescheduleId: rescheduleLesson?.id,
-    })
-    onOpenChange(false)
+    if (conflicts.hasConflict || saveLesson.isPending) return
+    try {
+      await saveLesson.mutateAsync({
+        values,
+        rescheduleId: rescheduleLesson?.id,
+      })
+      saveLesson.reset()
+      onOpenChange(false)
+    } catch {
+      // Displayed via saveLesson.error banner below
+    }
   }
 
   return (
@@ -495,7 +509,7 @@ export function LessonFormDialog({
           {saveLesson.isError && (
             <div className="rounded-lg border border-status-conflict/30 bg-status-conflict-muted p-3 text-xs text-status-conflict-foreground">
               {saveLesson.error instanceof ApiError
-                ? `${saveLesson.error.code === 'SLOT_TAKEN' ? 'Slot already booked (409 SLOT_TAKEN): ' : `${saveLesson.error.code}: `}${saveLesson.error.message}`
+                ? `HTTP ${saveLesson.error.status} (${saveLesson.error.code}): ${saveLesson.error.message}`
                 : saveLesson.error instanceof Error
                   ? saveLesson.error.message
                   : 'Failed to save lesson.'}

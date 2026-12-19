@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
+import { ApiError } from '@/lib/api/client'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -30,6 +32,7 @@ export function EnquiryFormDialog({
   onOpenChange,
 }: EnquiryFormDialogProps) {
   const createEnquiry = useCreateEnquiry()
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   const {
     register,
@@ -57,9 +60,20 @@ export function EnquiryFormDialog({
   })
 
   const onSubmit = async (values: EnquiryFormValues) => {
-    await createEnquiry.mutateAsync(values)
-    reset()
-    onOpenChange(false)
+    setSubmitError(null)
+    try {
+      await createEnquiry.mutateAsync(values)
+      reset()
+      onOpenChange(false)
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setSubmitError(`HTTP ${err.status} (${err.code}): ${err.message}`)
+      } else if (err instanceof Error) {
+        setSubmitError(err.message)
+      } else {
+        setSubmitError('Failed to save enquiry. Please check the form fields.')
+      }
+    }
   }
 
   return (
@@ -73,6 +87,11 @@ export function EnquiryFormDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          {submitError && (
+            <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {submitError}
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="enq-name">Learner Name *</Label>

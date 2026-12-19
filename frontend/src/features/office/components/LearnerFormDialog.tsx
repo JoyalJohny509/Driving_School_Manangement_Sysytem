@@ -1,8 +1,10 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowRight, CheckCircle2 } from 'lucide-react'
 import { useForm, useWatch } from 'react-hook-form'
 import { WorkflowStepper } from '@/components/shared/WorkflowStepper'
+import { ApiError } from '@/lib/api/client'
+import { calculateAgeFromDob } from '../utils/age'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -48,6 +50,7 @@ export function LearnerFormDialog({
 }: LearnerFormDialogProps) {
   const createLearner = useCreateLearner()
   const isConversion = Boolean(sourceEnquiry)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   const {
     register,
@@ -79,6 +82,7 @@ export function LearnerFormDialog({
 
   useEffect(() => {
     if (!open) return
+    setSubmitError(null)
     if (sourceEnquiry) {
       const mappedLicence =
         sourceEnquiry.licenceStatus === 'expired'
@@ -86,7 +90,7 @@ export function LearnerFormDialog({
           : sourceEnquiry.licenceStatus
       reset({
         fullName: sourceEnquiry.learnerName,
-        age: sourceEnquiry.age,
+        age: sourceEnquiry.age >= 16 ? sourceEnquiry.age : 18,
         phone: sourceEnquiry.phone,
         email: sourceEnquiry.email || '',
         dateOfBirth: '',
@@ -125,16 +129,33 @@ export function LearnerFormDialog({
   }, [open, sourceEnquiry, reset])
 
   const licenceStatus = useWatch({ control, name: 'licenceStatus' })
+  const watchedDob = useWatch({ control, name: 'dateOfBirth' })
+  const computedAge = calculateAgeFromDob(watchedDob)
   const requiresLicenceNumber =
     licenceStatus === 'learners_permit' || licenceStatus === 'permanent'
 
   const onSubmit = async (values: LearnerFormValues) => {
-    const created = await createLearner.mutateAsync({
-      values,
-      sourceEnquiryId: sourceEnquiry?.id,
-    })
-    onOpenChange(false)
-    onConverted?.(created)
+    setSubmitError(null)
+    if (watchedDob && computedAge === null) {
+      setSubmitError('Date of birth must be a valid date in the past.')
+      return
+    }
+    try {
+      const created = await createLearner.mutateAsync({
+        values,
+        sourceEnquiryId: sourceEnquiry?.id,
+      })
+      onOpenChange(false)
+      onConverted?.(created)
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setSubmitError(`HTTP ${err.status} (${err.code}): ${err.message}`)
+      } else if (err instanceof Error) {
+        setSubmitError(err.message)
+      } else {
+        setSubmitError('Failed to save learner. Please check form fields.')
+      }
+    }
   }
 
   return (
@@ -160,8 +181,7 @@ export function LearnerFormDialog({
             <div className="flex items-center gap-2 font-medium">
               <CheckCircle2 className="size-4 text-primary" />
               <span>
-                Pre-filled from <strong>{sourceEnquiry.id}</strong> (
-                {sourceEnquiry.learnerName})
+                Converting enquiry: <strong>{sourceEnquiry.learnerName}</strong>
               </span>
             </div>
             <div className="flex items-center gap-1.5 text-muted-foreground">
@@ -173,6 +193,11 @@ export function LearnerFormDialog({
         )}
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          {submitError && (
+            <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {submitError}
+            </div>
+          )}
           {/* Personal Information */}
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1.5">
@@ -191,20 +216,10 @@ export function LearnerFormDialog({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="lrn-age">Age *</Label>
-              <Input
-                id="lrn-age"
-                type="number"
-                min={16}
-                max={90}
-                aria-invalid={Boolean(errors.age)}
-                {...register('age', { valueAsNumber: true })}
-              />
-              {errors.age && (
-                <p className="text-xs text-destructive">
-                  {errors.age.message}
-                </p>
-              )}
+              <Label>Age (auto)</Label>
+              <div className="flex h-9 items-center rounded-md border border-border bg-muted/40 px-3 text-sm font-medium text-foreground tabular-nums">
+                {computedAge !== null ? `${computedAge} yrs` : '—'}
+              </div>
             </div>
 
             <div className="space-y-1.5">

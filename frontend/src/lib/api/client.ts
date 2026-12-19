@@ -61,14 +61,6 @@ export function clearAuthToken(): void {
   localStorage.removeItem(TOKEN_STORAGE_KEY)
 }
 
-function getApiOrigin(): string {
-  try {
-    return new URL(API_BASE_URL, window.location.origin).origin
-  } catch {
-    return 'http://localhost:8000'
-  }
-}
-
 function buildUrl(
   path: string,
   params?: Record<string, string | number | boolean | undefined>
@@ -88,7 +80,8 @@ function buildUrl(
 interface BackendErrorPayload {
   code?: string
   error?: string
-  detail?: string | Array<{ msg?: string }>
+  detail?: string | Array<{ loc?: Array<string | number>; msg?: string }>
+  fields?: Array<{ field?: string; message?: string }>
   message?: string
 }
 
@@ -96,24 +89,50 @@ function parseErrorPayload(
   status: number,
   payload?: BackendErrorPayload
 ): { code: string; message: string } {
+  const fieldDetails =
+    Array.isArray(payload?.fields) && payload.fields.length > 0
+      ? payload.fields
+          .map((f) => (f.field ? `${f.field}: ${f.message}` : f.message))
+          .filter(Boolean)
+          .join('; ')
+      : undefined
+
   const rawDetail =
     typeof payload?.detail === 'string'
       ? payload.detail
       : Array.isArray(payload?.detail)
         ? payload.detail
-            .map((d) => d?.msg)
+            .map((d) => {
+              const loc = Array.isArray(d?.loc)
+                ? d.loc.filter((x) => x !== 'body').join('.')
+                : ''
+              return loc && d?.msg ? `${loc}: ${d.msg}` : d?.msg
+            })
             .filter(Boolean)
             .join('; ')
         : undefined
 
   const message =
+    fieldDetails ||
     rawDetail ||
     payload?.message ||
     payload?.error ||
     `Request failed with status ${status}`
 
-  let code = payload?.code || 'API_ERROR'
+  let code = payload?.code || payload?.error || 'API_ERROR'
   const lowerMsg = message.toLowerCase()
+
+  if (code === 'INSTRUCTOR_CONFLICT' || code === 'VEHICLE_CONFLICT' || code === 'BOOKING_CONFLICT') {
+    code = 'SLOT_TAKEN'
+  } else if (code === 'INVALID_LICENCE_UPDATE') {
+    if (lowerMsg.includes('6-month') || lowerMsg.includes('expir')) {
+      code = 'LL_EXPIRED'
+    } else if (lowerMsg.includes('30') || lowerMsg.includes('earliest_test_date')) {
+      code = 'LL_WAITING_RULE_VIOLATION'
+    }
+  } else if (code === 'DUPLICATE_INVOICE' || code === 'DUPLICATE_VEHICLE' || code === 'DUPLICATE_NOTE') {
+    code = 'DUPLICATE_RESOURCE'
+  }
 
   if (status === 409) {
     if (
@@ -225,7 +244,7 @@ export async function apiRequest<T>(
  * Checks the live FastAPI `/health` endpoint (implemented in `backend/app/main.py`).
  */
 export async function checkBackendHealth(): Promise<BackendHealthResponse> {
-  const response = await fetch(`${getApiOrigin()}/health`, {
+  const response = await fetch(`${BASE_URL}/health`, {
     headers: { Accept: 'application/json' },
   })
   if (!response.ok) {

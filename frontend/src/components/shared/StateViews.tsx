@@ -2,6 +2,7 @@ import { AlertCircle, Inbox, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { ApiError } from '@/lib/api/client'
 
 export function LoadingState({ rows = 3 }: { rows?: number }) {
   return (
@@ -16,15 +17,29 @@ export function LoadingState({ rows = 3 }: { rows?: number }) {
   )
 }
 
+function formatErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiError) {
+    return `HTTP ${error.status} (${error.code}): ${error.message}`
+  }
+  if (error instanceof Error && error.message.trim()) {
+    return error.message
+  }
+  return fallback
+}
+
 export function ErrorState({
   title = 'Something went wrong',
   message = 'Unable to load this section right now. Please try again.',
+  error,
   onRetry,
 }: {
   title?: string
   message?: string
+  error?: unknown
   onRetry?: () => void
 }) {
+  const displayMessage = error ? formatErrorMessage(error, message) : message
+
   return (
     <Card className="border-destructive/30">
       <CardContent className="flex flex-col items-center justify-center py-10 text-center">
@@ -32,7 +47,9 @@ export function ErrorState({
           <AlertCircle className="size-5" />
         </div>
         <h3 className="text-base font-semibold">{title}</h3>
-        <p className="mt-1 max-w-md text-sm text-muted-foreground">{message}</p>
+        <p className="mt-1 max-w-md text-sm text-muted-foreground">
+          {displayMessage}
+        </p>
         {onRetry && (
           <Button variant="outline" size="sm" className="mt-4" onClick={onRetry}>
             <RefreshCw className="size-3.5" />
@@ -68,4 +85,3 @@ export function EmptyState({
     </Card>
   )
 }
-

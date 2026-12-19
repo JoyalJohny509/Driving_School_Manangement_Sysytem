@@ -3,6 +3,17 @@ import { INITIAL_LEARNERS } from '@/features/office/data/mockOfficeData'
 import { ENROLLMENT_COURSES } from '@/features/office/enrollmentSchemas'
 import { apiRequest, USE_MOCKS } from '@/lib/api/client'
 import {
+  mapBackendFine,
+  mapBackendInstructor,
+  mapBackendLesson,
+  mapBackendVehicle,
+  type BackendFine,
+  type BackendInstructor,
+  type BackendLesson,
+  type BackendListResponse,
+  type BackendVehicle,
+} from '@/lib/api/liveMappers'
+import {
   INITIAL_FLEET_VEHICLES,
   INITIAL_INSTRUCTORS,
   INITIAL_SCHEDULED_LESSONS,
@@ -49,7 +60,8 @@ function pushNotification(learnerId: string, learnerName: string, message: strin
 export const schedulingApi = {
   async getInstructors(): Promise<Instructor[]> {
     if (!USE_MOCKS) {
-      return apiRequest<Instructor[]>('/office/instructors')
+      const res = await apiRequest<BackendListResponse<BackendInstructor>>('/instructors')
+      return res.items.map(mapBackendInstructor)
     }
     await delay()
     return [...instructorsStore]
@@ -60,15 +72,23 @@ export const schedulingApi = {
     editingId?: string
   ): Promise<Instructor> {
     if (!USE_MOCKS) {
-      return editingId
-        ? apiRequest<Instructor>(`/office/instructors/${editingId}`, {
-            method: 'PUT',
-            body: values,
+      const payload = {
+        full_name: values.name.trim(),
+        phone: values.phone.replace(/\D/g, '').slice(-10),
+        shift_start: values.availableFrom,
+        shift_end: values.availableTo,
+        is_available: values.status === 'active',
+      }
+      const row = editingId
+        ? await apiRequest<BackendInstructor>(`/instructors/${editingId}`, {
+            method: 'PATCH',
+            body: payload,
           })
-        : apiRequest<Instructor>('/office/instructors', {
+        : await apiRequest<BackendInstructor>('/instructors', {
             method: 'POST',
-            body: values,
+            body: { ...payload, gender: 'male', hourly_rate: 350 },
           })
+      return mapBackendInstructor(row)
     }
     await delay()
 
@@ -114,10 +134,14 @@ export const schedulingApi = {
     status: InstructorStatus
   ): Promise<Instructor> {
     if (!USE_MOCKS) {
-      return apiRequest<Instructor>(`/office/instructors/${instructorId}`, {
-        method: 'PATCH',
-        body: { status },
-      })
+      const row = await apiRequest<BackendInstructor>(
+        `/instructors/${instructorId}`,
+        {
+          method: 'PATCH',
+          body: { is_available: status === 'active' },
+        }
+      )
+      return mapBackendInstructor(row)
     }
     await delay(80)
     const existing = instructorsStore.find((i) => i.id === instructorId)
@@ -157,7 +181,8 @@ export const schedulingApi = {
 
   async getVehicles(): Promise<FleetVehicle[]> {
     if (!USE_MOCKS) {
-      return apiRequest<FleetVehicle[]>('/office/vehicles')
+      const res = await apiRequest<BackendListResponse<BackendVehicle>>('/vehicles')
+      return res.items.map(mapBackendVehicle)
     }
     await delay()
     return [...vehiclesStore]
@@ -168,10 +193,16 @@ export const schedulingApi = {
     patch: { status?: VehicleStatus; assignedInstructorId?: string | null }
   ): Promise<FleetVehicle> {
     if (!USE_MOCKS) {
-      return apiRequest<FleetVehicle>(`/office/vehicles/${vehicleId}`, {
+      const row = await apiRequest<BackendVehicle>(`/vehicles/${vehicleId}`, {
         method: 'PATCH',
-        body: patch,
+        body: {
+          is_available:
+            patch.status !== undefined
+              ? patch.status !== 'under_maintenance'
+              : undefined,
+        },
       })
+      return mapBackendVehicle(row)
     }
     await delay(80)
     const existing = vehiclesStore.find((v) => v.id === vehicleId)
@@ -260,7 +291,8 @@ export const schedulingApi = {
 
   async getLessons(): Promise<ScheduledLesson[]> {
     if (!USE_MOCKS) {
-      return apiRequest<ScheduledLesson[]>('/office/lessons')
+      const res = await apiRequest<BackendListResponse<BackendLesson>>('/lessons')
+      return res.items.map(mapBackendLesson)
     }
     await delay()
     return [...lessonsStore]
@@ -271,15 +303,34 @@ export const schedulingApi = {
     rescheduleId?: string
   ): Promise<ScheduledLesson> {
     if (!USE_MOCKS) {
-      return rescheduleId
-        ? apiRequest<ScheduledLesson>(`/office/lessons/${rescheduleId}`, {
-            method: 'PUT',
-            body: values,
-          })
-        : apiRequest<ScheduledLesson>('/office/lessons', {
+      const startIso = `${values.date}T${values.startTime}:00+05:30`
+      if (rescheduleId) {
+        const row = await apiRequest<BackendLesson>(
+          `/lessons/${rescheduleId}/reassign`,
+          {
             method: 'POST',
-            body: values,
-          })
+            body: {
+              instructor_id: values.instructorId,
+              vehicle_id: values.vehicleId,
+              start_time: startIso,
+            },
+          }
+        )
+        return mapBackendLesson(row)
+      }
+      const row = await apiRequest<BackendLesson>('/lessons', {
+        method: 'POST',
+        body: {
+          learner_id: values.learnerId,
+          instructor_id: values.instructorId,
+          vehicle_id: values.vehicleId,
+          vehicle_kind: values.lessonType === 'scooter' ? 'scooter' : 'car',
+          start_time: startIso,
+          home_pickup: Boolean(values.pickupLocation),
+          is_extra_lesson: values.lessonType === 'extra',
+        },
+      })
+      return mapBackendLesson(row)
     }
     await delay(100)
 
@@ -379,10 +430,13 @@ export const schedulingApi = {
     status: ScheduledLessonStatus
   ): Promise<ScheduledLesson> {
     if (!USE_MOCKS) {
-      return apiRequest<ScheduledLesson>(`/office/lessons/${lessonId}`, {
+      const mappedStatus =
+        status === 'in_progress' ? 'scheduled' : status
+      const row = await apiRequest<BackendLesson>(`/lessons/${lessonId}/status`, {
         method: 'PATCH',
-        body: { status },
+        body: { status: mappedStatus },
       })
+      return mapBackendLesson(row)
     }
     await delay(80)
     const existing = lessonsStore.find((l) => l.id === lessonId)
@@ -412,6 +466,10 @@ export const schedulingApi = {
   },
 
   async getTrafficFines(): Promise<TrafficFine[]> {
+    if (!USE_MOCKS) {
+      const res = await apiRequest<BackendListResponse<BackendFine>>('/fines')
+      return res.items.map(mapBackendFine)
+    }
     await delay(80)
     return [...finesStore]
   },

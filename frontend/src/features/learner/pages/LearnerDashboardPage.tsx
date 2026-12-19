@@ -38,7 +38,7 @@ const LearnerProgress3D = lazy(
 )
 
 export function LearnerDashboardPage() {
-  const { data, isLoading, isError, refetch } = useLearnerDashboard()
+  const { data, isLoading, isError, error, refetch } = useLearnerDashboard()
   const { data: licences = [] } = useLicences()
   const [dismissedIds, setDismissedIds] = useState<string[]>([])
   const [copiedShare, setCopiedShare] = useState(false)
@@ -52,6 +52,7 @@ export function LearnerDashboardPage() {
       <ErrorState
         title="Unable to load Learner Dashboard"
         message="Could not fetch your learning summary. Please retry."
+        error={error}
         onRetry={() => void refetch()}
       />
     )
