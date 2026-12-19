@@ -188,6 +188,79 @@ def render_enrollment_pdf(
     return HTML(string=html_content).write_pdf()
 
 
+def render_dashboard_pdf(summary_data: dict[str, Any]) -> bytes:
+    """Render an executive owner dashboard summary PDF from the 6 Postgres views."""
+    income_per_course_raw = summary_data.get("income_per_course") or []
+    income_per_mode_raw = summary_data.get("income_per_payment_mode") or []
+    outstanding_dues_raw = summary_data.get("outstanding_dues") or []
+    cost_per_vehicle_raw = summary_data.get("cost_per_vehicle") or []
+    conversion = summary_data.get("conversion_rate") or {}
+    pass_rate = summary_data.get("first_attempt_pass_rate") or {}
+
+    total_income = sum((_money(r.get("total_income")) for r in income_per_course_raw), Decimal("0.00"))
+    total_dues = sum((_money(r.get("outstanding_due")) for r in outstanding_dues_raw), Decimal("0.00"))
+
+    income_per_course = [
+        {
+            "course_name": r.get("course_name", "—"),
+            "payment_count": int(r.get("payment_count") or 0),
+            "total_income_fmt": _fmt_inr(_money(r.get("total_income"))),
+        }
+        for r in income_per_course_raw
+    ]
+    income_per_mode = [
+        {
+            "mode_label": str(r.get("mode") or "—").upper(),
+            "payment_count": int(r.get("payment_count") or 0),
+            "total_amount_fmt": _fmt_inr(_money(r.get("total_amount"))),
+        }
+        for r in income_per_mode_raw
+    ]
+    outstanding_dues = [
+        {
+            "full_name": r.get("full_name", "—"),
+            "course_name": r.get("course_name", "—"),
+            "expected_total_fmt": _fmt_inr(_money(r.get("expected_total"))),
+            "total_paid_fmt": _fmt_inr(_money(r.get("total_paid"))),
+            "outstanding_due_fmt": _fmt_inr(_money(r.get("outstanding_due"))),
+        }
+        for r in outstanding_dues_raw[:10]
+    ]
+    cost_per_vehicle = [
+        {
+            "reg_number": r.get("reg_number", "—"),
+            "model": r.get("model", "—"),
+            "fuel_fmt": _fmt_inr(_money(r.get("total_fuel_cost"))),
+            "service_fmt": _fmt_inr(_money(r.get("total_service_cost"))),
+            "fines_fmt": _fmt_inr(_money(r.get("total_fines"))),
+            "breakdown_count": int(r.get("breakdown_count") or 0),
+            "total_cost_fmt": _fmt_inr(_money(r.get("total_cost"))),
+        }
+        for r in cost_per_vehicle_raw[:10]
+    ]
+
+    template = _jinja_env.get_template("dashboard.html")
+    html_content = template.render(
+        school_name=SCHOOL_NAME,
+        period_label=str(summary_data.get("period_label") or "All Time"),
+        generated_at=_format_ist(summary_data.get("generated_at")),
+        total_income_fmt=_fmt_inr(total_income),
+        total_dues_fmt=_fmt_inr(total_dues),
+        overdue_count=len(outstanding_dues_raw),
+        conversion_rate_pct=str(conversion.get("conversion_rate_pct") or "0.00"),
+        converted_leads=int(conversion.get("converted_leads") or 0),
+        total_leads=int(conversion.get("total_leads") or 0),
+        pass_rate_pct=str(pass_rate.get("first_attempt_pass_rate_pct") or "0.00"),
+        passed_first_attempt=int(pass_rate.get("passed_first_attempt") or 0),
+        total_tested=int(pass_rate.get("total_tested") or 0),
+        income_per_course=income_per_course,
+        income_per_mode=income_per_mode,
+        outstanding_dues=outstanding_dues,
+        cost_per_vehicle=cost_per_vehicle,
+    )
+    return HTML(string=html_content).write_pdf()
+
+
 def save_pdf_bytes(pdf_bytes: bytes, category: str, filename_prefix: str) -> str:
     """Persist generated PDF bytes inside UPLOAD_DIR and return the relative path."""
     folder = UPLOAD_DIR / category
