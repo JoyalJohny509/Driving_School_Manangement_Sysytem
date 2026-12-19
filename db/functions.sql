@@ -1,11 +1,27 @@
--- Driving School Management System — Functions & Triggers
+-- Driving School Management System — Functions & Triggers (Users Hub + Loginless Parent Tracking)
+
+-- ============================================================================
+-- 0. Trigger: Auto-update users.updated_at on UPDATE
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION fn_set_updated_at()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    NEW.updated_at := now();
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_users_updated_at ON users;
+CREATE TRIGGER trg_users_updated_at
+    BEFORE UPDATE ON users
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_set_updated_at();
 
 -- ============================================================================
 -- 1. Trigger: Maintain enrollments.lessons_remaining from lessons lifecycle
---    - Non-extra lessons in ('scheduled', 'completed', 'late_cancelled',
---      'reassigned') consume 1 lesson credit.
---    - Moving to 'cancelled' (normal cancellation) restores 1 lesson credit.
---    - Moving between 'scheduled' and 'late_cancelled' keeps the credit used.
 -- ============================================================================
 
 CREATE OR REPLACE FUNCTION fn_adjust_enrollment_lessons()
@@ -55,7 +71,6 @@ BEGIN
         RETURN OLD;
     END IF;
 
-    -- TG_OP = 'UPDATE'
     IF v_old_consumed AND v_new_consumed AND OLD.enrollment_id = NEW.enrollment_id THEN
         RETURN NEW;
     END IF;
@@ -121,7 +136,7 @@ BEGIN
         END IF;
     END IF;
 
-    NEW.updated_at := NOW();
+    NEW.updated_at := now();
     RETURN NEW;
 END;
 $$;
@@ -135,9 +150,6 @@ CREATE TRIGGER trg_licence_tracking_dates
 
 -- ============================================================================
 -- 3. Function: find_free_slots
---    Returns available (instructor_id, vehicle_id, slot) tuples between
---    06:00 and 20:00 IST on p_date respecting instructor shifts and active
---    lessons ('scheduled', 'reassigned').
 -- ============================================================================
 
 CREATE OR REPLACE FUNCTION find_free_slots(
@@ -154,7 +166,7 @@ LANGUAGE plpgsql
 STABLE
 AS $$
 DECLARE
-    v_duration INTERVAL;
+    v_duration  INTERVAL;
     v_day_start TIMESTAMPTZ;
     v_day_end   TIMESTAMPTZ;
 BEGIN
@@ -172,22 +184,25 @@ BEGIN
         FROM generate_series(v_day_start, v_day_end - v_duration, v_duration) AS gs
     )
     SELECT
-        i.id AS instructor_id,
-        v.id AS vehicle_id,
+        ip.user_id AS instructor_id,
+        v.id       AS vehicle_id,
         cs.slot
     FROM candidate_slots cs
-    JOIN instructors i
-      ON i.is_available = TRUE
-     AND (lower(cs.slot) AT TIME ZONE 'Asia/Kolkata')::time >= i.shift_start
-     AND (upper(cs.slot) AT TIME ZONE 'Asia/Kolkata')::time <= i.shift_end
-     AND (NOT p_woman_instructor OR lower(COALESCE(i.gender, '')) IN ('female', 'woman', 'f'))
+    JOIN instructor_profiles ip
+      ON ip.is_available = TRUE
+     AND (lower(cs.slot) AT TIME ZONE 'Asia/Kolkata')::time >= ip.shift_start
+     AND (upper(cs.slot) AT TIME ZONE 'Asia/Kolkata')::time <= ip.shift_end
+     AND (NOT p_woman_instructor OR lower(COALESCE(ip.gender, '')) IN ('female', 'woman', 'f'))
+    JOIN users iu
+      ON iu.id = ip.user_id
+     AND iu.is_active = TRUE
     JOIN vehicles v
       ON v.is_available = TRUE
      AND v.vehicle_kind = p_vehicle_kind
     WHERE NOT EXISTS (
         SELECT 1
         FROM lessons l
-        WHERE l.instructor_id = i.id
+        WHERE l.instructor_id = ip.user_id
           AND l.status IN ('scheduled', 'reassigned')
           AND l.slot && cs.slot
     )
@@ -198,14 +213,12 @@ BEGIN
           AND l.status IN ('scheduled', 'reassigned')
           AND l.slot && cs.slot
     )
-    ORDER BY lower(cs.slot), i.id, v.id;
+    ORDER BY lower(cs.slot), ip.user_id, v.id;
 END;
 $$;
 
 -- ============================================================================
 -- 4. Function: get_affected_lessons
---    Returns scheduled/reassigned lessons needing reassignment during a
---    vehicle breakdown or instructor absence inside [p_from, p_to).
 -- ============================================================================
 
 CREATE OR REPLACE FUNCTION get_affected_lessons(
@@ -232,12 +245,12 @@ LANGUAGE sql
 STABLE
 AS $$
     SELECT
-        l.id            AS lesson_id,
+        l.id          AS lesson_id,
         l.learner_id,
-        lr.full_name    AS learner_name,
-        lr.phone        AS learner_phone,
+        lu.full_name  AS learner_name,
+        lu.phone      AS learner_phone,
         l.instructor_id,
-        i.full_name     AS instructor_name,
+        iu.full_name  AS instructor_name,
         l.vehicle_id,
         v.reg_number,
         l.vehicle_kind,
@@ -245,9 +258,11 @@ AS $$
         l.status,
         l.home_pickup
     FROM lessons l
-    JOIN learners lr   ON lr.id = l.learner_id
-    JOIN instructors i ON i.id = l.instructor_id
-    JOIN vehicles v    ON v.id = l.vehicle_id
+    JOIN learner_profiles lp    ON lp.user_id = l.learner_id
+    JOIN users lu               ON lu.id = lp.user_id
+    JOIN instructor_profiles ip ON ip.user_id = l.instructor_id
+    JOIN users iu               ON iu.id = ip.user_id
+    JOIN vehicles v             ON v.id = l.vehicle_id
     WHERE (p_vehicle_id IS NOT NULL OR p_instructor_id IS NOT NULL)
       AND l.status IN ('scheduled', 'reassigned')
       AND l.slot && tstzrange(p_from, p_to, '[)')
@@ -260,7 +275,6 @@ $$;
 
 -- ============================================================================
 -- 5. Function: trace_fine_driver
---    Finds the lesson, instructor, and learner using p_vehicle_id at p_fine_time.
 -- ============================================================================
 
 CREATE OR REPLACE FUNCTION trace_fine_driver(
@@ -284,17 +298,19 @@ AS $$
     SELECT
         l.id         AS lesson_id,
         l.instructor_id,
-        i.full_name  AS instructor_name,
+        iu.full_name AS instructor_name,
         l.learner_id,
-        lr.full_name AS learner_name,
-        lr.phone     AS learner_phone,
+        lu.full_name AS learner_name,
+        lu.phone     AS learner_phone,
         v.reg_number,
         l.slot,
         l.status
     FROM lessons l
-    JOIN instructors i ON i.id = l.instructor_id
-    JOIN learners lr   ON lr.id = l.learner_id
-    JOIN vehicles v    ON v.id = l.vehicle_id
+    JOIN instructor_profiles ip ON ip.user_id = l.instructor_id
+    JOIN users iu               ON iu.id = ip.user_id
+    JOIN learner_profiles lp    ON lp.user_id = l.learner_id
+    JOIN users lu               ON lu.id = lp.user_id
+    JOIN vehicles v             ON v.id = l.vehicle_id
     WHERE l.vehicle_id = p_vehicle_id
       AND l.slot @> p_fine_time
       AND l.status IN ('completed', 'scheduled', 'reassigned')
@@ -305,4 +321,3 @@ AS $$
     END
     LIMIT 1;
 $$;
-

@@ -11,8 +11,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.errors import AppError
-from app.core.security import get_current_user, require_role
+from app.core.errors import AppError, get_sqlstate
+from app.core.security import get_current_user, require_roles
 from app.schemas.operations import FineCreate, LessonNoteCreate, LicenceTrackingUpsert
 
 router = APIRouter(tags=["Operations (Fines, Licence, Notes)"])
@@ -93,7 +93,7 @@ async def list_fines(
 async def create_fine(
     body: FineCreate,
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office")),
+    _: dict = Depends(require_roles("owner", "office")),
 ):
     fine_time_ist = body.fine_time.replace(tzinfo=IST) if body.fine_time.tzinfo is None else body.fine_time.astimezone(IST)
 
@@ -153,12 +153,13 @@ async def list_licence_tracking(
     _: dict = Depends(get_current_user),
 ):
     sql = """
-        SELECT lt.id, lt.learner_id, lr.full_name AS learner_name, lt.stage,
+        SELECT lt.id, lt.learner_id, u.full_name AS learner_name, lt.stage,
                lt.ll_number, lt.ll_issued_date, lt.earliest_test_date,
                lt.ll_expiry_date, lt.test_date, lt.test_vehicle_id,
                lt.attempt_count, lt.updated_at
         FROM licence_tracking lt
-        JOIN learners lr ON lr.id = lt.learner_id
+        JOIN learner_profiles lp ON lp.user_id = lt.learner_id
+        JOIN users u ON u.id = lp.user_id
     """
     params: dict = {}
     if stage:
@@ -175,7 +176,7 @@ async def upsert_licence_tracking(
     learner_id: UUID,
     body: LicenceTrackingUpsert,
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office")),
+    _: dict = Depends(require_roles("owner", "office")),
 ):
     try:
         row = (
@@ -260,7 +261,7 @@ async def create_lesson_note(
     lesson_id: UUID,
     body: LessonNoteCreate,
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office", "instructor")),
+    _: dict = Depends(require_roles("owner", "office", "instructor")),
 ):
     lesson = (
         await db.execute(
@@ -324,7 +325,7 @@ async def upsert_lesson_note(
     lesson_id: UUID,
     body: LessonNoteCreate,
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office", "instructor")),
+    _: dict = Depends(require_roles("owner", "office", "instructor")),
 ):
     lesson = (
         await db.execute(
@@ -418,10 +419,11 @@ async def list_practice_attempts(
     _: dict = Depends(get_current_user),
 ):
     sql = """
-        SELECT ta.id, ta.learner_id, lr.full_name AS learner_name,
+        SELECT ta.id, ta.learner_id, u.full_name AS learner_name,
                ta.score, ta.total_questions, ta.passed_readiness, ta.attempted_at
         FROM test_attempts ta
-        JOIN learners lr ON lr.id = ta.learner_id
+        JOIN learner_profiles lp ON lp.user_id = ta.learner_id
+        JOIN users u ON u.id = lp.user_id
     """
     params: dict = {}
     if learner_id:
@@ -510,25 +512,26 @@ async def submit_practice_test(
 @router.get("/practice-tests/readiness")
 async def list_ll_test_readiness(
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office", "instructor")),
+    _: dict = Depends(require_roles("owner", "office", "instructor")),
 ):
     rows = (
         await db.execute(
             text(
                 """
-                SELECT DISTINCT ON (lr.id)
-                    lr.id AS learner_id,
-                    lr.full_name,
-                    lr.phone,
+                SELECT DISTINCT ON (lp.user_id)
+                    lp.user_id AS learner_id,
+                    u.full_name,
+                    u.phone,
                     ta.score,
                     ta.total_questions,
                     ROUND(100.0 * ta.score / ta.total_questions, 1) AS best_percent,
                     ta.passed_readiness,
                     ta.attempted_at
                 FROM test_attempts ta
-                JOIN learners lr ON lr.id = ta.learner_id
+                JOIN learner_profiles lp ON lp.user_id = ta.learner_id
+                JOIN users u ON u.id = lp.user_id
                 WHERE ta.passed_readiness = true
-                ORDER BY lr.id, (100.0 * ta.score / ta.total_questions) DESC, ta.attempted_at DESC
+                ORDER BY lp.user_id, (100.0 * ta.score / ta.total_questions) DESC, ta.attempted_at DESC
                 """
             )
         )

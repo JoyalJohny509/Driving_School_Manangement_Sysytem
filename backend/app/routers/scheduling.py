@@ -9,8 +9,8 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.errors import AppError
-from app.core.security import get_current_user, require_role
+from app.core.errors import AppError, get_sqlstate
+from app.core.security import get_current_user, require_roles
 from app.schemas.scheduling import LessonCreate, LessonReassignRequest, LessonStatusUpdate
 
 router = APIRouter(tags=["Scheduling & Lessons"])
@@ -38,30 +38,23 @@ def _validate_ist_window(start_ist: datetime, end_ist: datetime) -> None:
 
 def _handle_slot_integrity_error(err: IntegrityError) -> None:
     msg = str(err.orig)
-    if "no_instructor_overlap" in msg:
-        raise AppError(
-            "SLOT_TAKEN",
-            "Instructor is already booked for this time slot (no_instructor_overlap)",
-            status_code=409,
-        )
-    if "no_vehicle_overlap" in msg:
-        raise AppError(
-            "SLOT_TAKEN",
-            "Vehicle is already booked for this time slot (no_vehicle_overlap)",
-            status_code=409,
-        )
-    if "lessons_slot_within_ist_hours" in msg:
-        raise AppError(
-            "OUTSIDE_OPERATING_HOURS",
-            "Lessons must be scheduled between 06:00 and 20:00 IST",
-            status_code=422,
-        )
-    if "lessons_slot_duration" in msg:
-        raise AppError(
-            "INVALID_SLOT_DURATION",
-            "Invalid lesson duration for vehicle type",
-            status_code=422,
-        )
+    sqlstate = get_sqlstate(err)
+    if sqlstate == "23P01":
+        if "no_instructor_overlap" in msg:
+            raise AppError("SLOT_TAKEN", "Instructor is already booked for this time slot (no_instructor_overlap)", status_code=409, field="instructor_id")
+        if "no_vehicle_overlap" in msg:
+            raise AppError("SLOT_TAKEN", "Vehicle is already booked for this time slot (no_vehicle_overlap)", status_code=409, field="vehicle_id")
+        raise AppError("SLOT_TAKEN", "Time slot overlaps an existing booking", status_code=409)
+    if sqlstate == "23514":
+        if "no lessons remaining" in msg.lower():
+            raise AppError("NO_LESSONS_REMAINING", "Enrollment has 0 lessons remaining", status_code=409, field="enrollment_id")
+        if "lessons_slot_within_ist_hours" in msg:
+            raise AppError("OUTSIDE_OPERATING_HOURS", "Lessons must be scheduled between 06:00 and 20:00 IST", status_code=422, field="start_time")
+        if "lessons_slot_duration" in msg:
+            raise AppError("INVALID_SLOT_DURATION", "Invalid lesson duration for vehicle type", status_code=422, field="duration_minutes")
+        raise AppError("VALIDATION_ERROR", msg.split("\n")[0], status_code=422)
+    if sqlstate == "23503":
+        raise AppError("INVALID_REFERENCE", "Referenced learner, instructor, vehicle, or enrollment does not exist", status_code=404)
     raise AppError("SLOT_TAKEN", "Could not save lesson due to a database constraint", status_code=409)
 
 
@@ -109,14 +102,19 @@ async def get_available_slots(
     day_end = datetime.combine(slot_date, time(20, 0), tzinfo=IST)
 
     # Fetch available instructors
-    inst_sql = "SELECT id, full_name, gender, shift_start, shift_end FROM instructors WHERE is_available = true"
+    inst_sql = """
+        SELECT ip.user_id AS id, u.full_name, ip.gender, ip.shift_start, ip.shift_end
+        FROM instructor_profiles ip
+        JOIN users u ON u.id = ip.user_id
+        WHERE ip.is_available = true AND u.is_active = true
+    """
     inst_params: dict = {}
     if woman_instructor:
-        inst_sql += " AND LOWER(COALESCE(gender, '')) = 'female'"
+        inst_sql += " AND LOWER(COALESCE(ip.gender, '')) = 'female'"
     if instructor_id:
-        inst_sql += " AND id = :instructor_id"
+        inst_sql += " AND ip.user_id = :instructor_id"
         inst_params["instructor_id"] = str(instructor_id)
-    inst_sql += " ORDER BY full_name"
+    inst_sql += " ORDER BY u.full_name"
     instructors = (await db.execute(text(inst_sql), inst_params)).mappings().all()
 
     # Fetch available vehicles of requested kind
@@ -212,10 +210,11 @@ async def list_lessons(
     conditions = ["1=1"]
     params: dict = {}
 
-    if str(current_user.get("role")) == "instructor":
+    roles = current_user.get("roles") or []
+    if "instructor" in roles and not current_user.get("is_admin") and "owner" not in roles and "office" not in roles:
         own = (
             await db.execute(
-                text("SELECT id FROM instructors WHERE user_id = :uid LIMIT 1"),
+                text("SELECT user_id AS id FROM instructor_profiles WHERE user_id = :uid LIMIT 1"),
                 {"uid": str(current_user["id"])},
             )
         ).mappings().first()
@@ -255,12 +254,14 @@ async def list_lessons(
                     l.id, l.enrollment_id, l.learner_id, l.instructor_id, l.vehicle_id,
                     l.vehicle_kind, lower(l.slot) AS start_time, upper(l.slot) AS end_time,
                     l.status, l.home_pickup, l.is_extra_lesson, l.created_at,
-                    lr.full_name AS learner_name,
-                    ins.full_name AS instructor_name,
+                    lu.full_name AS learner_name,
+                    iu.full_name AS instructor_name,
                     v.reg_number AS vehicle_reg
                 FROM lessons l
-                JOIN learners lr ON lr.id = l.learner_id
-                JOIN instructors ins ON ins.id = l.instructor_id
+                JOIN learner_profiles lp ON lp.user_id = l.learner_id
+                JOIN users lu ON lu.id = lp.user_id
+                JOIN instructor_profiles ip ON ip.user_id = l.instructor_id
+                JOIN users iu ON iu.id = ip.user_id
                 JOIN vehicles v ON v.id = l.vehicle_id
                 WHERE {where_clause}
                 ORDER BY lower(l.slot) ASC
@@ -278,7 +279,7 @@ async def list_lessons(
 async def book_lesson(
     body: LessonCreate,
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office")),
+    _: dict = Depends(require_roles("owner", "office")),
 ):
     start_ist = _normalize_ist(body.start_time)
     if body.duration_minutes is not None:
@@ -294,7 +295,14 @@ async def book_lesson(
     # Verify instructor exists, is available, and slot is inside their shift
     inst = (
         await db.execute(
-            text("SELECT id, is_available, shift_start, shift_end FROM instructors WHERE id = :id"),
+            text(
+                """
+                SELECT ip.user_id AS id, ip.is_available, ip.shift_start, ip.shift_end
+                FROM instructor_profiles ip
+                JOIN users u ON u.id = ip.user_id
+                WHERE ip.user_id = :id AND u.is_active = true
+                """
+            ),
             {"id": str(body.instructor_id)},
         )
     ).mappings().first()
@@ -336,7 +344,7 @@ async def book_lesson(
         if str(enr["learner_id"]) != str(body.learner_id):
             raise AppError("ENROLLMENT_MISMATCH", "Enrollment does not belong to this learner", status_code=400)
         if enr["lessons_remaining"] <= 0:
-            raise AppError("NO_LESSONS_REMAINING", "Enrollment has 0 lessons remaining", status_code=400)
+            raise AppError("NO_LESSONS_REMAINING", "Enrollment has 0 lessons remaining", status_code=409, field="enrollment_id")
 
     # Acquire deterministic sorted advisory locks before INSERT so concurrent requests
     # on the same instructor/vehicle never deadlock across the two GiST exclusion indexes.
@@ -442,7 +450,7 @@ async def update_lesson_status(
     lesson_id: UUID,
     body: LessonStatusUpdate,
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office", "instructor")),
+    _: dict = Depends(require_roles("owner", "office", "instructor")),
 ):
     existing = (
         await db.execute(
@@ -493,7 +501,7 @@ async def reassign_lesson(
     lesson_id: UUID,
     body: LessonReassignRequest,
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office")),
+    _: dict = Depends(require_roles("owner", "office")),
 ):
     existing = (
         await db.execute(

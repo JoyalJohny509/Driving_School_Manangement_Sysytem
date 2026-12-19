@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import random
+import secrets
 import sys
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
@@ -163,6 +164,19 @@ TEST_QUESTIONS = [
 ]
 
 
+PROGRESS_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+
+
+def generate_progress_code(existing: set[str]) -> str:
+    while True:
+        part1 = "".join(secrets.choice(PROGRESS_CODE_ALPHABET) for _ in range(4))
+        part2 = "".join(secrets.choice(PROGRESS_CODE_ALPHABET) for _ in range(4))
+        code = f"FG-{part1}-{part2}"
+        if code not in existing:
+            existing.add(code)
+            return code
+
+
 def main() -> None:
     load_env_file(REPO_ROOT / ".env")
     db_url = os.environ.get("SYNC_DATABASE_URL")
@@ -180,24 +194,57 @@ def main() -> None:
     try:
         with conn.cursor() as cur:
             # ----------------------------------------------------------------
-            # 1. Users (5 demo logins + additional instructors/learners)
+            # 0. Roles (4 roles ONLY — owner has is_admin = TRUE, NO parent role)
             # ----------------------------------------------------------------
-            def insert_user(email: str, phone: str, full_name: str, role: str) -> str:
+            role_ids: dict[str, int] = {}
+            for rname, is_admin, rdesc in [
+                ("owner", True, "School owner / administrator with full access"),
+                ("office", False, "Front-desk office staff managing CRM, scheduling & billing"),
+                ("instructor", False, "Driving instructor conducting lessons and recording progress"),
+                ("learner", False, "Enrolled learner taking driving lessons and mock tests"),
+            ]:
+                cur.execute(
+                    "INSERT INTO roles (name, is_admin, description) VALUES (%s, %s, %s) RETURNING id",
+                    (rname, is_admin, rdesc),
+                )
+                role_ids[rname] = cur.fetchone()[0]
+
+            # ----------------------------------------------------------------
+            # 1. Users & Role Assignment helpers (4 demo logins — NO parent login)
+            # ----------------------------------------------------------------
+            def assign_role(user_id: str, role_name: str, assigned_by: str | None = None) -> None:
+                cur.execute(
+                    """
+                    INSERT INTO user_roles (user_id, role_id, assigned_by)
+                    VALUES (%s, %s, %s)
+                    ON CONFLICT (user_id, role_id) DO NOTHING
+                    """,
+                    (user_id, role_ids[role_name], assigned_by),
+                )
+
+            def insert_user(
+                email: str | None,
+                phone: str,
+                full_name: str,
+                role: str,
+                password_hash: str | None = demo_hash,
+                assigned_by: str | None = None,
+            ) -> str:
                 uid = str(uuid.uuid4())
                 cur.execute(
                     """
-                    INSERT INTO users (id, email, phone, password_hash, full_name, role, is_active)
-                    VALUES (%s, %s, %s, %s, %s, %s, TRUE)
+                    INSERT INTO users (id, full_name, phone, email, password_hash, is_active)
+                    VALUES (%s, %s, %s, %s, %s, TRUE)
                     """,
-                    (uid, email, phone, demo_hash, full_name, role),
+                    (uid, full_name, phone, email, password_hash),
                 )
+                assign_role(uid, role, assigned_by)
                 return uid
 
             owner_uid = insert_user("owner@school.local", "9800000001", "Rajendra Kulkarni", "owner")
-            office_uid = insert_user("office@school.local", "9800000002", "Sunita Nair", "office")
-            instructor1_uid = insert_user("instructor1@school.local", "9800000003", "Vikram Sharma", "instructor")
-            learner1_uid = insert_user("learner1@school.local", "9800000004", "Aarav Patel", "learner")
-            parent1_uid = insert_user("parent1@school.local", "9800000005", "Hitesh Patel", "parent")
+            office_uid = insert_user("office@school.local", "9800000002", "Sunita Nair", "office", assigned_by=owner_uid)
+            instructor1_uid = insert_user("instructor1@school.local", "9800000003", "Vikram Sharma", "instructor", assigned_by=owner_uid)
+            learner1_uid = insert_user("learner1@school.local", "9800000004", "Aarav Patel", "learner", assigned_by=office_uid)
 
             # ----------------------------------------------------------------
             # 2. Courses (4 courses)
@@ -243,17 +290,16 @@ def main() -> None:
             for idx, (linked_uid, full_name, phone, gender, s_start, s_end, rate) in enumerate(instructors_spec):
                 if linked_uid is None:
                     email = f"instructor{idx + 1}@school.local"
-                    linked_uid = insert_user(email, phone, full_name, "instructor")
-                iid = str(uuid.uuid4())
+                    linked_uid = insert_user(email, phone, full_name, "instructor", assigned_by=owner_uid)
                 cur.execute(
                     """
-                    INSERT INTO instructors (id, user_id, full_name, phone, gender, shift_start, shift_end, hourly_rate, is_available)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, TRUE)
+                    INSERT INTO instructor_profiles (user_id, gender, shift_start, shift_end, hourly_rate, is_available)
+                    VALUES (%s, %s, %s, %s, %s, TRUE)
                     """,
-                    (iid, linked_uid, full_name, phone, gender, s_start, s_end, rate),
+                    (linked_uid, gender, s_start, s_end, rate),
                 )
                 instructors.append({
-                    "id": iid, "user_id": linked_uid, "full_name": full_name,
+                    "id": linked_uid, "user_id": linked_uid, "full_name": full_name,
                     "gender": gender, "shift_start": s_start, "shift_end": s_end,
                 })
 
@@ -354,37 +400,54 @@ def main() -> None:
             enrollments = []
             remaining_by_enr: dict[str, int] = {}
 
+            used_progress_codes: set[str] = set()
             for i in range(125):
-                lid = str(uuid.uuid4())
+                progress_code = generate_progress_code(used_progress_codes)
                 if i == 0:
-                    user_id = learner1_uid
-                    parent_uid = parent1_uid
+                    lid = learner1_uid
                     lead_id = None
                     full_name = "Aarav Patel"
                     phone = "9800000004"
                     gender = "male"
                     address = "42, Indiranagar, Bengaluru"
+                    guardian_name = "Hitesh Patel"
+                    guardian_phone = "9800000005"
                     stage = "waiting_30_days"
                 elif 1 <= i <= 8:
                     conv_lead = lead_ids_converted[i - 1]
-                    user_id = None
-                    parent_uid = None
                     lead_id = conv_lead[0]
                     full_name = conv_lead[1]
                     phone = conv_lead[2]
                     address = conv_lead[3]
                     gender = conv_lead[4]
+                    guardian_name = f"{rng.choice(INDIAN_FIRST_MALE)} {full_name.split()[-1]}"
+                    guardian_phone = f"97000{i:05d}"
                     stage = licence_distribution[i]
+                    is_walk_in = i == 1
+                    lid = insert_user(
+                        None if is_walk_in else f"learner{i + 1}@school.local",
+                        phone, full_name, "learner",
+                        password_hash=None if is_walk_in else demo_hash,
+                        assigned_by=office_uid,
+                    )
                 else:
-                    user_id = None
-                    parent_uid = None
                     lead_id = None
                     gender = rng.choice(["male", "female"])
                     first = rng.choice(INDIAN_FIRST_MALE if gender == "male" else INDIAN_FIRST_FEMALE)
-                    full_name = f"{first} {rng.choice(INDIAN_LAST)}"
+                    last = rng.choice(INDIAN_LAST)
+                    full_name = f"{first} {last}"
                     phone = f"98200{i:05d}"
                     address = f"{rng.randint(10, 950)}, {rng.choice(AREAS)}, Bengaluru"
+                    guardian_name = f"{rng.choice(INDIAN_FIRST_MALE)} {last}" if rng.random() < 0.65 else None
+                    guardian_phone = f"97000{i:05d}" if guardian_name else None
                     stage = licence_distribution[i]
+                    is_walk_in = i == 9 or i % 7 == 0
+                    lid = insert_user(
+                        None if is_walk_in else f"learner{i + 1}@school.local",
+                        phone, full_name, "learner",
+                        password_hash=None if is_walk_in else demo_hash,
+                        assigned_by=office_uid,
+                    )
 
                 dob = date(rng.randint(1982, 2007), rng.randint(1, 12), rng.randint(1, 28))
                 docs_complete = stage not in ("docs_collected",) or rng.choice([True, False])
@@ -392,10 +455,16 @@ def main() -> None:
 
                 cur.execute(
                     """
-                    INSERT INTO learners (id, user_id, parent_user_id, lead_id, full_name, phone, address, dob, gender, docs_complete, created_at)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    INSERT INTO learner_profiles (
+                        user_id, lead_id, address, dob, gender, docs_complete,
+                        guardian_name, guardian_phone, progress_code, share_version
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 1)
                     """,
-                    (lid, user_id, parent_uid, lead_id, full_name, phone, address, dob, gender, docs_complete, created_at),
+                    (
+                        lid, lead_id, address, dob, gender, docs_complete,
+                        guardian_name, guardian_phone, progress_code,
+                    ),
                 )
                 if lead_id:
                     cur.execute(
@@ -756,7 +825,6 @@ def main() -> None:
                 (instructor1_uid, "schedule_update", "Your morning batch for tomorrow is fully booked (06:00–13:00 IST)."),
                 (learner1_uid, "lesson_reminder", "Reminder: Your upcoming Car Learner lesson is scheduled tomorrow."),
                 (learner1_uid, "ll_reminder", "Your 30-day Learner's Licence waiting period will complete soon."),
-                (parent1_uid, "progress_update", "Aarav Patel completed 4 lessons with an average rating above 4/5."),
             ]
             for uid, ntype, msg in notif_seed:
                 cur.execute(
@@ -767,7 +835,7 @@ def main() -> None:
                     (str(uuid.uuid4()), uid, ntype, msg, now_ist - timedelta(hours=rng.randint(1, 72))),
                 )
             for i in range(12):
-                uid = rng.choice([owner_uid, office_uid, instructor1_uid, learner1_uid, parent1_uid])
+                uid = rng.choice([owner_uid, office_uid, instructor1_uid, learner1_uid])
                 cur.execute(
                     """
                     INSERT INTO notifications (id, user_id, type, message, channel, read_at, created_at)

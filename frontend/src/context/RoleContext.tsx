@@ -1,28 +1,26 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  apiRequest,
-  clearAuthToken,
-  getAuthToken,
-  setAuthToken,
-  USE_MOCKS,
-} from '@/lib/api/client'
+import { apiRequest, clearAuthToken, getAuthToken, setAuthToken, USE_MOCKS } from '@/lib/api/client'
 import { ROLE_CONFIG, type DemoUser, type UserRole } from '@/types/roles'
-import { RoleContext, useRole } from './role-context'
+import { RoleContext, useRole, type ActivatePayload, type SignupPayload } from './role-context'
 
-interface LoginResponse {
+interface AuthResponse {
   access_token: string
   token_type?: string
   user: {
     id: string
     full_name?: string
     name?: string
-    email: string
-    role: UserRole
+    email?: string | null
+    phone?: string | null
+    role?: UserRole
+    roles?: UserRole[]
+    is_admin?: boolean
     instructor_id?: string | null
     learner_id?: string | null
     shift_start?: string | null
     shift_end?: string | null
+    learner_profile?: { progress_code?: string | null } | null
   }
 }
 
@@ -48,26 +46,48 @@ function getInitialUser(role: UserRole): DemoUser {
       }
     }
   } catch {
-    // Fallback to role demo user
+    // fallback
   }
   return ROLE_CONFIG[role].user
 }
 
 function getInitialAuth(): boolean {
-  if (!USE_MOCKS) {
-    return Boolean(getAuthToken())
-  }
-  return localStorage.getItem(AUTH_FLAG_KEY) === 'true'
+  return USE_MOCKS ? localStorage.getItem(AUTH_FLAG_KEY) === 'true' : Boolean(getAuthToken())
 }
 
 function getInitials(name: string): string {
-  return name
-    .split(' ')
-    .filter(Boolean)
-    .map((p) => p[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase()
+  return name.split(' ').filter(Boolean).map((p) => p[0]).join('').slice(0, 2).toUpperCase()
+}
+
+function hydrateUserFromResponse(res: AuthResponse): { nextRole: UserRole; nextUser: DemoUser } {
+  const rawRoles = Array.isArray(res.user.roles)
+    ? res.user.roles.filter((r): r is UserRole => r in ROLE_CONFIG)
+    : []
+  const fallbackRole =
+    res.user.role && res.user.role in ROLE_CONFIG ? res.user.role : ('learner' as UserRole)
+  const roles: UserRole[] = rawRoles.length > 0 ? rawRoles : [fallbackRole]
+  const isAdmin = Boolean(res.user.is_admin || roles.includes('owner'))
+  const nextRole: UserRole = roles.includes('owner') ? 'owner' : roles[0]
+  const displayName =
+    res.user.full_name || res.user.name || res.user.email || res.user.phone || 'User'
+
+  const nextUser: DemoUser = {
+    id: res.user.id,
+    name: displayName,
+    email: res.user.email || '',
+    phone: res.user.phone ?? null,
+    role: nextRole,
+    roles,
+    isAdmin,
+    avatarInitials: getInitials(displayName),
+    subtitle: ROLE_CONFIG[nextRole].label,
+    instructorId: res.user.instructor_id ?? null,
+    learnerId: res.user.learner_id ?? null,
+    progressCode: res.user.learner_profile?.progress_code ?? null,
+    shiftStart: res.user.shift_start ?? null,
+    shiftEnd: res.user.shift_end ?? null,
+  }
+  return { nextRole, nextUser }
 }
 
 export function RoleProvider({ children }: { children: React.ReactNode }) {
@@ -77,11 +97,10 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(getInitialAuth)
   const navigate = useNavigate()
 
-  const applySession = (
-    nextRole: UserRole,
-    nextUser: DemoUser,
-    nextToken: string | null
-  ) => {
+  const roles: UserRole[] = user.roles && user.roles.length > 0 ? user.roles : [role]
+  const isAdmin = Boolean(user.isAdmin || roles.includes('owner'))
+
+  const applySession = (nextRole: UserRole, nextUser: DemoUser, nextToken: string | null) => {
     setRoleState(nextRole)
     setUser(nextUser)
     setToken(nextToken)
@@ -97,57 +116,54 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
   }
 
   const setRole = (nextRole: UserRole) => {
-    const nextUser = ROLE_CONFIG[nextRole].user
-    applySession(nextRole, nextUser, USE_MOCKS ? null : token)
-    navigate(ROLE_CONFIG[nextRole].basePath)
+    if (USE_MOCKS) {
+      applySession(nextRole, ROLE_CONFIG[nextRole].user, null)
+      navigate(ROLE_CONFIG[nextRole].basePath)
+      return
+    }
+    if (isAdmin || roles.includes(nextRole)) {
+      applySession(nextRole, { ...user, role: nextRole }, token)
+      navigate(ROLE_CONFIG[nextRole].basePath)
+    }
   }
 
   const loginAsDemoRole = (nextRole: UserRole) => {
-    const nextUser = ROLE_CONFIG[nextRole].user
-    applySession(nextRole, nextUser, null)
+    applySession(nextRole, ROLE_CONFIG[nextRole].user, null)
     navigate(ROLE_CONFIG[nextRole].basePath, { replace: true })
   }
 
-  const loginAsRole = (nextRole: UserRole) => {
-    loginAsDemoRole(nextRole)
-  }
-
-  const loginWithCredentials = async (email: string, password: string) => {
+  const loginWithCredentials = async (identifier: string, password: string) => {
     if (USE_MOCKS) {
-      const lower = email.toLowerCase()
+      const lower = identifier.toLowerCase()
       const matchedRole: UserRole = lower.includes('owner')
         ? 'owner'
         : lower.includes('instructor')
           ? 'instructor'
           : lower.includes('learner')
             ? 'learner'
-            : lower.includes('parent')
-              ? 'parent'
-              : 'office'
+            : 'office'
       loginAsDemoRole(matchedRole)
       return
     }
-
-    const res = await apiRequest<LoginResponse>('/auth/login', {
+    const res = await apiRequest<AuthResponse>('/auth/login', {
       method: 'POST',
-      body: { email, password },
+      body: { identifier, password },
     })
+    const { nextRole, nextUser } = hydrateUserFromResponse(res)
+    applySession(nextRole, nextUser, res.access_token)
+    navigate(ROLE_CONFIG[nextRole].basePath, { replace: true })
+  }
 
-    const nextRole =
-      res.user.role in ROLE_CONFIG ? res.user.role : ('office' as UserRole)
-    const displayName = res.user.full_name || res.user.name || res.user.email
-    const nextUser: DemoUser = {
-      id: res.user.id,
-      name: displayName,
-      email: res.user.email,
-      role: nextRole,
-      avatarInitials: getInitials(displayName),
-      subtitle: ROLE_CONFIG[nextRole].label,
-      instructorId: res.user.instructor_id ?? null,
-      learnerId: res.user.learner_id ?? null,
-      shiftStart: res.user.shift_start ?? null,
-      shiftEnd: res.user.shift_end ?? null,
-    }
+  const signup = async (payload: SignupPayload) => {
+    const res = await apiRequest<AuthResponse>('/auth/signup', { method: 'POST', body: payload })
+    const { nextRole, nextUser } = hydrateUserFromResponse(res)
+    applySession(nextRole, nextUser, res.access_token)
+    navigate(ROLE_CONFIG[nextRole].basePath, { replace: true })
+  }
+
+  const activateAccount = async (payload: ActivatePayload) => {
+    const res = await apiRequest<AuthResponse>('/auth/activate', { method: 'POST', body: payload })
+    const { nextRole, nextUser } = hydrateUserFromResponse(res)
     applySession(nextRole, nextUser, res.access_token)
     navigate(ROLE_CONFIG[nextRole].basePath, { replace: true })
   }
@@ -165,13 +181,18 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     <RoleContext.Provider
       value={{
         role,
+        activeRole: role,
+        roles,
+        isAdmin,
         user,
         isAuthenticated,
         token,
         setRole,
-        loginAsRole,
+        loginAsRole: loginAsDemoRole,
         loginAsDemoRole,
         loginWithCredentials,
+        signup,
+        activateAccount,
         logout,
       }}
     >

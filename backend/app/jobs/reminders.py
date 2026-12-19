@@ -79,10 +79,12 @@ async def _get_staff_user_ids(db: AsyncSession, roles: tuple[str, ...]) -> list[
         await db.execute(
             text(
                 """
-                SELECT id
-                FROM users
-                WHERE is_active = TRUE
-                  AND role::text = ANY(:roles)
+                SELECT DISTINCT u.id
+                FROM users u
+                JOIN user_roles ur ON ur.user_id = u.id
+                JOIN roles r ON r.id = ur.role_id
+                WHERE u.is_active = TRUE
+                  AND r.name::text = ANY(:roles)
                 """
             ),
             {"roles": list(roles)},
@@ -105,15 +107,17 @@ async def send_day_before_lesson_reminders(db: AsyncSession) -> int:
                     l.home_pickup,
                     lower(l.slot) AT TIME ZONE 'Asia/Kolkata' AS start_ist,
                     upper(l.slot) AT TIME ZONE 'Asia/Kolkata' AS end_ist,
-                    lr.full_name AS learner_name,
-                    lr.user_id AS learner_user_id,
-                    lr.parent_user_id AS parent_user_id,
-                    i.full_name AS instructor_name,
+                    lu.full_name AS learner_name,
+                    lp.user_id AS learner_user_id,
+                    NULL::uuid AS parent_user_id,
+                    iu.full_name AS instructor_name,
                     v.reg_number AS vehicle_reg,
                     v.model AS vehicle_model
                 FROM lessons l
-                JOIN learners lr ON lr.id = l.learner_id
-                JOIN instructors i ON i.id = l.instructor_id
+                JOIN learner_profiles lp ON lp.user_id = l.learner_id
+                JOIN users lu ON lu.id = lp.user_id
+                JOIN instructor_profiles ip ON ip.user_id = l.instructor_id
+                JOIN users iu ON iu.id = ip.user_id
                 JOIN vehicles v ON v.id = l.vehicle_id
                 WHERE l.status IN ('scheduled', 'reassigned')
                   AND (lower(l.slot) AT TIME ZONE 'Asia/Kolkata')::date
@@ -234,13 +238,14 @@ async def send_ll_test_eligible_alerts(db: AsyncSession) -> int:
             text(
                 """
                 SELECT
-                    lr.full_name AS learner_name,
-                    lr.user_id AS learner_user_id,
+                    lu.full_name AS learner_name,
+                    lp.user_id AS learner_user_id,
                     lt.ll_number,
                     lt.earliest_test_date,
                     lt.ll_expiry_date
                 FROM licence_tracking lt
-                JOIN learners lr ON lr.id = lt.learner_id
+                JOIN learner_profiles lp ON lp.user_id = lt.learner_id
+                JOIN users lu ON lu.id = lp.user_id
                 WHERE lt.stage IN ('ll_issued', 'waiting_30_days')
                   AND lt.earliest_test_date IS NOT NULL
                   AND lt.earliest_test_date <= (NOW() AT TIME ZONE 'Asia/Kolkata')::date
@@ -298,12 +303,13 @@ async def send_ll_expiry_warnings(db: AsyncSession, days_ahead: int = 30) -> int
             text(
                 """
                 SELECT
-                    lr.full_name AS learner_name,
-                    lr.user_id AS learner_user_id,
+                    lu.full_name AS learner_name,
+                    lp.user_id AS learner_user_id,
                     lt.ll_number,
                     lt.ll_expiry_date
                 FROM licence_tracking lt
-                JOIN learners lr ON lr.id = lt.learner_id
+                JOIN learner_profiles lp ON lp.user_id = lt.learner_id
+                JOIN users lu ON lu.id = lp.user_id
                 WHERE lt.stage <> 'passed'
                   AND lt.ll_expiry_date IS NOT NULL
                   AND lt.ll_expiry_date <= ((NOW() AT TIME ZONE 'Asia/Kolkata')::date + CAST(:days_ahead AS integer))
@@ -368,9 +374,8 @@ async def send_overdue_payment_reminders(db: AsyncSession) -> int:
                     d.full_name AS learner_name,
                     d.course_name,
                     d.outstanding_due,
-                    lr.user_id AS learner_user_id
+                    d.learner_id AS learner_user_id
                 FROM v_outstanding_dues d
-                JOIN learners lr ON lr.id = d.learner_id
                 WHERE d.outstanding_due > 0
                 ORDER BY d.outstanding_due DESC
                 """
