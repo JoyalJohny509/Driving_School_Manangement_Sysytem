@@ -477,3 +477,86 @@ async def list_ll_test_readiness(
             for r in rows
         ],
     }
+
+
+# ---------------------------------------------------------------------------
+# Notifications Feed (read + mark read)
+# ---------------------------------------------------------------------------
+
+@router.get("/notifications")
+async def list_notifications(
+    unread_only: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    sql = """
+        SELECT id, user_id, type, message, channel, read_at, created_at
+        FROM notifications
+        WHERE user_id = :user_id
+    """
+    params: dict = {"user_id": str(current_user["id"]), "limit": limit}
+    if unread_only:
+        sql += " AND read_at IS NULL"
+    sql += " ORDER BY created_at DESC LIMIT :limit"
+
+    rows = (await db.execute(text(sql), params)).mappings().all()
+    unread_count = (
+        await db.execute(
+            text("SELECT COUNT(*) FROM notifications WHERE user_id = :user_id AND read_at IS NULL"),
+            {"user_id": str(current_user["id"])},
+        )
+    ).scalar_one()
+
+    return {
+        "count": len(rows),
+        "unread_count": int(unread_count),
+        "items": [
+            {
+                "id": str(r["id"]),
+                "user_id": str(r["user_id"]),
+                "type": r["type"],
+                "message": r["message"],
+                "channel": r["channel"],
+                "is_read": r["read_at"] is not None,
+                "read_at": r["read_at"].isoformat() if r["read_at"] else None,
+                "created_at": r["created_at"].isoformat(),
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.patch("/notifications/{notification_id}/read")
+async def mark_notification_read(
+    notification_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    row = (
+        await db.execute(
+            text(
+                """
+                UPDATE notifications
+                SET read_at = COALESCE(read_at, now())
+                WHERE id = :id AND user_id = :user_id
+                RETURNING id, user_id, type, message, channel, read_at, created_at
+                """
+            ),
+            {"id": str(notification_id), "user_id": str(current_user["id"])},
+        )
+    ).mappings().first()
+    if not row:
+        raise AppError("NOT_FOUND", "Notification not found", status_code=404)
+
+    await db.commit()
+    return {
+        "id": str(row["id"]),
+        "user_id": str(row["user_id"]),
+        "type": row["type"],
+        "message": row["message"],
+        "channel": row["channel"],
+        "is_read": True,
+        "read_at": row["read_at"].isoformat() if row["read_at"] else None,
+        "created_at": row["created_at"].isoformat(),
+    }
