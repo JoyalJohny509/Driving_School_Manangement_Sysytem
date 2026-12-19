@@ -1,10 +1,21 @@
 import { apiClient, USE_MOCK_API } from '@/lib/api/client'
+import { INITIAL_ENROLLMENTS } from '../data/mockEnrollmentsData'
 import {
   FLEET_SUMMARY,
   INITIAL_ENQUIRIES,
   INITIAL_LEARNERS,
   INITIAL_LESSONS,
 } from '../data/mockOfficeData'
+import {
+  ENROLLMENT_COURSES,
+  REGISTRATION_FEE,
+  type EnrollmentFormValues,
+} from '../enrollmentSchemas'
+import type {
+  Enrollment,
+  EnrollmentDocument,
+  EnrollmentStatus,
+} from '../enrollmentTypes'
 import type { EnquiryFormValues, LearnerFormValues } from '../schemas'
 import type {
   Enquiry,
@@ -17,6 +28,7 @@ import type {
 // Session-persistent mock store (replaced when FastAPI endpoints are connected)
 let enquiriesStore: Enquiry[] = [...INITIAL_ENQUIRIES]
 let learnersStore: Learner[] = [...INITIAL_LEARNERS]
+let enrollmentsStore: Enrollment[] = [...INITIAL_ENROLLMENTS]
 const lessonsStore: LearnerLesson[] = [...INITIAL_LESSONS]
 
 const delay = (ms = 120) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -191,6 +203,93 @@ export const officeApi = {
     }
 
     return created
+  },
+
+  async getEnrollments(): Promise<Enrollment[]> {
+    if (!USE_MOCK_API) {
+      // Coordinate with FastAPI backend contract when available
+      return apiClient.get<Enrollment[]>('/office/enrollments')
+    }
+    await delay()
+    return [...enrollmentsStore]
+  },
+
+  async createEnrollment(
+    values: EnrollmentFormValues,
+    documents: EnrollmentDocument[]
+  ): Promise<Enrollment> {
+    if (!USE_MOCK_API) {
+      return apiClient.post<Enrollment>('/office/enrollments', {
+        ...values,
+        documents,
+      })
+    }
+    await delay()
+
+    const learner = learnersStore.find((l) => l.id === values.learnerId)
+    if (!learner) {
+      throw new Error('Selected learner not found')
+    }
+    const course = ENROLLMENT_COURSES.find((c) => c.id === values.courseId)
+    if (!course) {
+      throw new Error('Selected course not found')
+    }
+
+    const totalFee = Math.max(
+      0,
+      course.price + REGISTRATION_FEE - values.discount
+    )
+    const balance = Math.max(0, totalFee - values.paidAmount)
+    const nextNum = 3001 + enrollmentsStore.length
+
+    const created: Enrollment = {
+      id: `ENR-${nextNum}`,
+      learnerId: learner.id,
+      learnerName: learner.fullName,
+      learnerPhone: learner.phone,
+      courseId: course.id,
+      courseName: course.name,
+      vehicleType: course.vehicleType,
+      includedLessons: course.includedLessons,
+      pickupLocation: values.pickupLocation,
+      preferredTime: values.preferredTime,
+      enrollmentDate: new Date().toISOString().slice(0, 10),
+      baseFee: course.price,
+      registrationFee: REGISTRATION_FEE,
+      discount: values.discount,
+      totalFee,
+      paidAmount: values.paidAmount,
+      balance,
+      paymentMode: values.paymentMode,
+      documents,
+      signatureDataUrl: values.signatureDataUrl,
+      signedAt: values.signatureDataUrl ? new Date().toISOString() : undefined,
+      status: values.status,
+    }
+
+    enrollmentsStore = [created, ...enrollmentsStore]
+    return created
+  },
+
+  async updateEnrollmentStatus(
+    enrollmentId: string,
+    status: EnrollmentStatus
+  ): Promise<Enrollment> {
+    if (!USE_MOCK_API) {
+      return apiClient.patch<Enrollment>(`/office/enrollments/${enrollmentId}`, {
+        status,
+      })
+    }
+    await delay(80)
+    const existing = enrollmentsStore.find((e) => e.id === enrollmentId)
+    if (!existing) {
+      throw new Error(`Enrollment ${enrollmentId} not found`)
+    }
+    const updated: Enrollment = { ...existing, status }
+    enrollmentsStore = enrollmentsStore.map((e) =>
+      e.id === enrollmentId ? updated : e
+    )
+    return updated
   },
 }
 

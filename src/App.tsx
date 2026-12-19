@@ -5,6 +5,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { ROLE_NAVIGATION } from '@/config/navigation'
 import { RoleProvider } from '@/context/RoleContext'
 import { EnquiriesPage } from '@/features/office/pages/EnquiriesPage'
+import { EnrollmentsPage } from '@/features/office/pages/EnrollmentsPage'
 import { LearnerProfilePage } from '@/features/office/pages/LearnerProfilePage'
 import { LearnersPage } from '@/features/office/pages/LearnersPage'
 import { OfficeDashboardPage } from '@/features/office/pages/OfficeDashboardPage'
@@ -21,6 +22,7 @@ function RoleRoutes() {
         <Route path="/office" element={<OfficeDashboardPage />} />
         <Route path="/office/leads" element={<EnquiriesPage />} />
         <Route path="/office/learners" element={<LearnersPage />} />
+        <Route path="/office/enrollments" element={<EnrollmentsPage />} />
         <Route
           path="/office/learners/:learnerId"
           element={<LearnerProfilePage />}
@@ -43,7 +45,8 @@ function RoleRoutes() {
               .filter(
                 (item) =>
                   item.path !== '/office/leads' &&
-                  item.path !== '/office/learners'
+                  item.path !== '/office/learners' &&
+                  item.path !== '/office/enrollments'
               )
               .map((item) => (
                 <Route

@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { officeApi } from '../api/officeApi'
+import type { EnrollmentFormValues } from '../enrollmentSchemas'
+import type { EnrollmentDocument, EnrollmentStatus } from '../enrollmentTypes'
 import type { EnquiryFormValues, LearnerFormValues } from '../schemas'
 import type { EnquiryStatus } from '../types'
 
@@ -9,6 +11,7 @@ export const officeKeys = {
   enquiries: () => [...officeKeys.all, 'enquiries'] as const,
   learners: () => [...officeKeys.all, 'learners'] as const,
   learnerDetail: (id: string) => [...officeKeys.learners(), id] as const,
+  enrollments: () => [...officeKeys.all, 'enrollments'] as const,
 }
 
 export function useOfficeDashboard() {
@@ -86,3 +89,42 @@ export function useCreateLearner() {
   })
 }
 
+export function useEnrollments() {
+  return useQuery({
+    queryKey: officeKeys.enrollments(),
+    queryFn: () => officeApi.getEnrollments(),
+  })
+}
+
+export function useCreateEnrollment() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      values,
+      documents,
+    }: {
+      values: EnrollmentFormValues
+      documents: EnrollmentDocument[]
+    }) => officeApi.createEnrollment(values, documents),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: officeKeys.enrollments() })
+      void queryClient.invalidateQueries({ queryKey: officeKeys.dashboard() })
+    },
+  })
+}
+
+export function useUpdateEnrollmentStatus() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      enrollmentId,
+      status,
+    }: {
+      enrollmentId: string
+      status: EnrollmentStatus
+    }) => officeApi.updateEnrollmentStatus(enrollmentId, status),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: officeKeys.enrollments() })
+    },
+  })
+}
