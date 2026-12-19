@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.errors import AppError
 from app.core.security import get_current_user, require_role
+from app.services.audit import log_audit
+from app.services.notifications import notify
 from app.schemas.fleet import (
     InstructorCreate,
     InstructorUpdate,
@@ -281,7 +283,7 @@ async def update_vehicle(
 async def report_vehicle_breakdown(
     vehicle_id: UUID,
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office", "instructor")),
+    current_user: dict = Depends(require_role("owner", "office", "instructor")),
 ):
     vehicle = (
         await db.execute(
@@ -305,6 +307,7 @@ async def report_vehicle_breakdown(
             text(
                 """
                 SELECT l.id, l.learner_id, lr.full_name AS learner_name,
+                       lr.user_id AS learner_user_id, lr.parent_user_id AS parent_user_id,
                        lower(l.slot) AS start_time, upper(l.slot) AS end_time, l.status
                 FROM lessons l
                 JOIN learners lr ON lr.id = l.learner_id
@@ -318,11 +321,57 @@ async def report_vehicle_breakdown(
         )
     ).mappings().all()
 
+    notifications_sent = 0
+    for r in affected:
+        slot_str = r["start_time"].astimezone(IST).strftime("%d %b %Y, %I:%M %p IST")
+        if r["learner_user_id"] is not None:
+            await notify(
+                db=db,
+                user_id=r["learner_user_id"],
+                notif_type="breakdown_alert",
+                message=(
+                    f"Heads up: Vehicle {vehicle['model']} ({vehicle['reg_number']}) for your "
+                    f"lesson on {slot_str} reported a breakdown. Our team is reassigning your lesson."
+                ),
+                channel="whatsapp",
+                commit=False,
+            )
+            notifications_sent += 1
+        if r["parent_user_id"] is not None:
+            await notify(
+                db=db,
+                user_id=r["parent_user_id"],
+                notif_type="breakdown_alert",
+                message=(
+                    f"Heads up: Vehicle {vehicle['model']} ({vehicle['reg_number']}) for "
+                    f"{r['learner_name']}'s lesson on {slot_str} reported a breakdown. "
+                    f"Our team is reassigning it."
+                ),
+                channel="whatsapp",
+                commit=False,
+            )
+            notifications_sent += 1
+
+    await log_audit(
+        db=db,
+        actor_user_id=current_user.get("id"),
+        action="vehicle_breakdown_reported",
+        entity_type="vehicle",
+        entity_id=vehicle_id,
+        payload={
+            "reg_number": vehicle["reg_number"],
+            "affected_lessons_count": len(affected),
+            "notifications_sent": notifications_sent,
+        },
+        commit=False,
+    )
+
     await db.commit()
 
     return {
         "vehicle": _serialize_vehicle(dict(vehicle)),
         "affected_lessons_count": len(affected),
+        "notifications_sent": notifications_sent,
         "affected_lessons": [
             {
                 "id": str(r["id"]),

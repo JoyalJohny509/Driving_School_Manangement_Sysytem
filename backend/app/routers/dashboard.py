@@ -2,11 +2,13 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.security import get_current_user
+from app.core.security import get_current_user, require_role
+from app.services.pdf import render_dashboard_pdf
 
 router = APIRouter(tags=["Dashboard"])
 IST = ZoneInfo("Asia/Kolkata")
@@ -138,3 +140,42 @@ async def get_dashboard(
             "licences_passed": ops["licences_passed"],
         },
     }
+
+
+@router.get("/dashboard/pdf")
+async def export_dashboard_pdf(
+    period_label: str = Query("All Time", description="Label displayed on the exported report"),
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_role("owner", "office")),
+):
+    data = {
+        "period_label": period_label,
+        "income_per_course": [
+            dict(r)
+            for r in (await db.execute(text("SELECT * FROM v_income_per_course"))).mappings().all()
+        ],
+        "income_per_payment_mode": [
+            dict(r)
+            for r in (await db.execute(text("SELECT * FROM v_income_per_payment_mode"))).mappings().all()
+        ],
+        "outstanding_dues": [
+            dict(r)
+            for r in (await db.execute(text("SELECT * FROM v_outstanding_dues"))).mappings().all()
+        ],
+        "cost_per_vehicle": [
+            dict(r)
+            for r in (await db.execute(text("SELECT * FROM v_cost_per_vehicle"))).mappings().all()
+        ],
+        "conversion_rate": dict(
+            (await db.execute(text("SELECT * FROM v_conversion_rate"))).mappings().one()
+        ),
+        "first_attempt_pass_rate": dict(
+            (await db.execute(text("SELECT * FROM v_first_attempt_pass_rate"))).mappings().one()
+        ),
+    }
+    pdf_bytes = render_dashboard_pdf(data)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'inline; filename="owner_dashboard_report.pdf"'},
+    )

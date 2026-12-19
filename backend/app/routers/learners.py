@@ -1,21 +1,19 @@
-import asyncio
-from pathlib import Path
-from uuid import UUID, uuid4
+from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi.responses import Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.errors import AppError
 from app.core.security import get_current_user, require_role
+from app.services.pdf import render_enrollment_pdf
+from app.services.storage import save_upload
 
 router = APIRouter(prefix="/learners", tags=["Learners & Documents"])
 
-UPLOAD_DIR = Path("uploads")
-ALLOWED_MIME = {"image/jpeg", "image/png", "application/pdf"}
 ALLOWED_DOC_TYPES = {"id_proof", "address_proof", "photo", "signature"}
 REQUIRED_DOCS = {"id_proof", "address_proof", "photo", "signature"}
-MAX_FILE_BYTES = 5 * 1024 * 1024  # 5 MB
 
 
 @router.get("")
@@ -111,18 +109,8 @@ async def upload_document(
 ):
     if doc_type not in ALLOWED_DOC_TYPES:
         raise AppError("INVALID_DOC_TYPE", f"Allowed types: {', '.join(sorted(ALLOWED_DOC_TYPES))}", status_code=422)
-    if file.content_type not in ALLOWED_MIME:
-        raise AppError("INVALID_FILE_TYPE", "Only JPEG, PNG, or PDF files are allowed", status_code=422)
 
-    content = await file.read()
-    if len(content) > MAX_FILE_BYTES:
-        raise AppError("FILE_TOO_LARGE", "Maximum file size is 5 MB", status_code=422)
-
-    ext = Path(file.filename or "upload.bin").suffix or ".bin"
-    filename = f"learner_{learner_id}_{doc_type}_{uuid4().hex[:8]}{ext}"
-    file_path = UPLOAD_DIR / filename
-
-    await asyncio.to_thread(file_path.write_bytes, content)
+    file_path = await save_upload(file, doc_type)
 
     doc = dict(
         (
@@ -134,7 +122,7 @@ async def upload_document(
                     RETURNING id, learner_id, doc_type, file_path, verified, uploaded_at
                     """
                 ),
-                {"learner_id": str(learner_id), "doc_type": doc_type, "file_path": str(file_path)},
+                {"learner_id": str(learner_id), "doc_type": doc_type, "file_path": file_path},
             )
         ).mappings().one()
     )
@@ -179,3 +167,44 @@ async def document_checklist(
         "missing": missing,
         "docs_complete": len(missing) == 0,
     }
+
+
+@router.get("/{learner_id}/enrollment-pdf")
+async def download_enrollment_pdf(
+    learner_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    row = (
+        await db.execute(
+            text(
+                """
+                SELECT
+                    e.id AS enrollment_id, e.enrolled_at, e.total_lessons, e.signature_path,
+                    lr.id AS learner_id, lr.user_id AS learner_user_id,
+                    lr.full_name, lr.phone, lr.dob, lr.gender, lr.address, lr.docs_complete,
+                    c.name AS course_name, c.vehicle_kind, c.fee_amount,
+                    c.rto_fee_amount, c.extra_lesson_fee
+                FROM learners lr
+                JOIN enrollments e ON e.learner_id = lr.id
+                JOIN courses c ON c.id = e.course_id
+                WHERE lr.id = :id
+                ORDER BY e.enrolled_at DESC
+                LIMIT 1
+                """
+            ),
+            {"id": str(learner_id)},
+        )
+    ).mappings().first()
+    if not row:
+        raise AppError("NOT_FOUND", "No enrollment found for this learner", status_code=404)
+
+    if current_user["role"] == "learner" and str(row["learner_user_id"]) != str(current_user["id"]):
+        raise AppError("FORBIDDEN", "You can only view your own enrollment PDF", status_code=403)
+
+    pdf_bytes = render_enrollment_pdf(dict(row), signature_path=row["signature_path"])
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="enrollment_{learner_id}.pdf"'},
+    )
