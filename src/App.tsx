@@ -4,6 +4,10 @@ import { AppShell } from '@/components/layout/AppShell'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ROLE_NAVIGATION } from '@/config/navigation'
 import { RoleProvider } from '@/context/RoleContext'
+import { LearnerDashboardPage } from '@/features/learner/pages/LearnerDashboardPage'
+import { LearnerProgressPage } from '@/features/learner/pages/LearnerProgressPage'
+import { LearnerSelfProfilePage } from '@/features/learner/pages/LearnerSelfProfilePage'
+import { PracticeTestsPage } from '@/features/learner/pages/PracticeTestsPage'
 import { EnquiriesPage } from '@/features/office/pages/EnquiriesPage'
 import { EnrollmentsPage } from '@/features/office/pages/EnrollmentsPage'
 import { LearnerProfilePage } from '@/features/office/pages/LearnerProfilePage'
@@ -35,6 +39,14 @@ function RoleRoutes() {
         <Route path="/office/schedule" element={<SchedulingPage />} />
         <Route path="/office/payments" element={<PaymentsPage />} />
         <Route path="/instructor" element={<InstructorTodaySchedulePage />} />
+        <Route path="/learner" element={<LearnerDashboardPage />} />
+        <Route path="/learner/progress" element={<LearnerProgressPage />} />
+        <Route
+          path="/learner/practice-tests"
+          element={<PracticeTestsPage />}
+        />
+        <Route path="/learner/profile" element={<LearnerSelfProfilePage />} />
+        <Route path="/learner/payments" element={<LearnerSelfProfilePage />} />
         <Route
           path="/office/learners/:learnerId"
           element={<LearnerProfilePage />}
@@ -43,7 +55,9 @@ function RoleRoutes() {
           const basePath = ROLE_CONFIG[roleKey].basePath
           const navItems = ROLE_NAVIGATION[roleKey]
           return [
-            ...(roleKey === 'office' || roleKey === 'instructor'
+            ...(roleKey === 'office' ||
+            roleKey === 'instructor' ||
+            roleKey === 'learner'
               ? []
               : [
                   <Route
@@ -63,7 +77,11 @@ function RoleRoutes() {
                   item.path !== '/office/instructors' &&
                   item.path !== '/office/vehicles' &&
                   item.path !== '/office/schedule' &&
-                  item.path !== '/office/payments'
+                  item.path !== '/office/payments' &&
+                  item.path !== '/learner/progress' &&
+                  item.path !== '/learner/practice-tests' &&
+                  item.path !== '/learner/profile' &&
+                  item.path !== '/learner/payments'
               )
               .map((item) => (
                 <Route
