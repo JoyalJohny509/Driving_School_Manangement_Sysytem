@@ -8,6 +8,7 @@ import { EnquiriesPage } from '@/features/office/pages/EnquiriesPage'
 import { EnrollmentsPage } from '@/features/office/pages/EnrollmentsPage'
 import { LearnerProfilePage } from '@/features/office/pages/LearnerProfilePage'
 import { LearnersPage } from '@/features/office/pages/LearnersPage'
+import { LicenceManagementPage } from '@/features/office/pages/LicenceManagementPage'
 import { OfficeDashboardPage } from '@/features/office/pages/OfficeDashboardPage'
 import { queryClient } from '@/lib/query-client'
 import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage'
@@ -23,6 +24,7 @@ function RoleRoutes() {
         <Route path="/office/leads" element={<EnquiriesPage />} />
         <Route path="/office/learners" element={<LearnersPage />} />
         <Route path="/office/enrollments" element={<EnrollmentsPage />} />
+        <Route path="/office/licences" element={<LicenceManagementPage />} />
         <Route
           path="/office/learners/:learnerId"
           element={<LearnerProfilePage />}
@@ -46,7 +48,8 @@ function RoleRoutes() {
                 (item) =>
                   item.path !== '/office/leads' &&
                   item.path !== '/office/learners' &&
-                  item.path !== '/office/enrollments'
+                  item.path !== '/office/enrollments' &&
+                  item.path !== '/office/licences'
               )
               .map((item) => (
                 <Route

@@ -1,5 +1,6 @@
 import { apiClient, USE_MOCK_API } from '@/lib/api/client'
 import { INITIAL_ENROLLMENTS } from '../data/mockEnrollmentsData'
+import { INITIAL_LICENCES } from '../data/mockLicencesData'
 import {
   FLEET_SUMMARY,
   INITIAL_ENQUIRIES,
@@ -16,6 +17,8 @@ import type {
   EnrollmentDocument,
   EnrollmentStatus,
 } from '../enrollmentTypes'
+import type { LicenceUpdateValues, RtoBookingValues } from '../licenceSchemas'
+import type { LicenceRecord, RtoTestRecord, RtoTestStatus } from '../licenceTypes'
 import type { EnquiryFormValues, LearnerFormValues } from '../schemas'
 import type {
   Enquiry,
@@ -24,11 +27,13 @@ import type {
   LearnerLesson,
   OfficeDashboardSummary,
 } from '../types'
+import { addSixMonths } from '../utils/licenceEligibility'
 
 // Session-persistent mock store (replaced when FastAPI endpoints are connected)
 let enquiriesStore: Enquiry[] = [...INITIAL_ENQUIRIES]
 let learnersStore: Learner[] = [...INITIAL_LEARNERS]
 let enrollmentsStore: Enrollment[] = [...INITIAL_ENROLLMENTS]
+let licencesStore: LicenceRecord[] = [...INITIAL_LICENCES]
 const lessonsStore: LearnerLesson[] = [...INITIAL_LESSONS]
 
 const delay = (ms = 120) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -288,6 +293,113 @@ export const officeApi = {
     const updated: Enrollment = { ...existing, status }
     enrollmentsStore = enrollmentsStore.map((e) =>
       e.id === enrollmentId ? updated : e
+    )
+    return updated
+  },
+
+  async getLicences(): Promise<LicenceRecord[]> {
+    if (!USE_MOCK_API) {
+      // Coordinate with FastAPI backend contract when available
+      return apiClient.get<LicenceRecord[]>('/office/licences')
+    }
+    await delay()
+    return [...licencesStore]
+  },
+
+  async updateLicenceRecord(
+    licenceId: string,
+    values: LicenceUpdateValues,
+    documentMeta?: { fileName: string; fileSize: number } | null
+  ): Promise<LicenceRecord> {
+    if (!USE_MOCK_API) {
+      return apiClient.patch<LicenceRecord>(`/office/licences/${licenceId}`, {
+        ...values,
+        documentMeta,
+      })
+    }
+    await delay(100)
+    const existing = licencesStore.find((l) => l.id === licenceId)
+    if (!existing) {
+      throw new Error(`Licence record ${licenceId} not found`)
+    }
+    const expiryDate = values.issueDate ? addSixMonths(values.issueDate) : ''
+    const updated: LicenceRecord = {
+      ...existing,
+      licenceNumber: values.licenceNumber,
+      issueDate: values.issueDate,
+      expiryDate: existing.isPermanent ? existing.expiryDate : expiryDate,
+      documentVerification: values.documentVerification,
+      documentName:
+        documentMeta === null
+          ? undefined
+          : documentMeta?.fileName ?? existing.documentName,
+      documentSize:
+        documentMeta === null
+          ? undefined
+          : documentMeta?.fileSize ?? existing.documentSize,
+    }
+    licencesStore = licencesStore.map((l) =>
+      l.id === licenceId ? updated : l
+    )
+    return updated
+  },
+
+  async bookRtoTest(
+    licenceId: string,
+    values: RtoBookingValues
+  ): Promise<RtoTestRecord> {
+    if (!USE_MOCK_API) {
+      return apiClient.post<RtoTestRecord>(
+        `/office/licences/${licenceId}/rto-tests`,
+        values
+      )
+    }
+    await delay(100)
+    const existing = licencesStore.find((l) => l.id === licenceId)
+    if (!existing) {
+      throw new Error(`Licence record ${licenceId} not found`)
+    }
+    const created: RtoTestRecord = {
+      id: `RTO-${905 + existing.rtoTests.length + licencesStore.length}`,
+      learnerId: existing.learnerId,
+      testDate: values.testDate,
+      timeSlot: values.timeSlot,
+      rtoLocation: values.rtoLocation,
+      bookingReference: values.bookingReference,
+      attemptNumber: existing.rtoTests.length + 1,
+      status: 'pending',
+      remarks: values.remarks || undefined,
+    }
+    licencesStore = licencesStore.map((l) =>
+      l.id === licenceId ? { ...l, rtoTests: [created, ...l.rtoTests] } : l
+    )
+    return created
+  },
+
+  async updateRtoTestStatus(
+    licenceId: string,
+    testId: string,
+    status: RtoTestStatus
+  ): Promise<LicenceRecord> {
+    if (!USE_MOCK_API) {
+      return apiClient.patch<LicenceRecord>(
+        `/office/licences/${licenceId}/rto-tests/${testId}`,
+        { status }
+      )
+    }
+    await delay(80)
+    const existing = licencesStore.find((l) => l.id === licenceId)
+    if (!existing) {
+      throw new Error(`Licence record ${licenceId} not found`)
+    }
+    const updated: LicenceRecord = {
+      ...existing,
+      rtoTests: existing.rtoTests.map((t) =>
+        t.id === testId ? { ...t, status } : t
+      ),
+    }
+    licencesStore = licencesStore.map((l) =>
+      l.id === licenceId ? updated : l
     )
     return updated
   },

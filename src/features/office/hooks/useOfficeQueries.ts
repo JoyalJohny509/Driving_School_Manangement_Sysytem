@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { officeApi } from '../api/officeApi'
 import type { EnrollmentFormValues } from '../enrollmentSchemas'
 import type { EnrollmentDocument, EnrollmentStatus } from '../enrollmentTypes'
+import type { LicenceUpdateValues, RtoBookingValues } from '../licenceSchemas'
+import type { RtoTestStatus } from '../licenceTypes'
 import type { EnquiryFormValues, LearnerFormValues } from '../schemas'
 import type { EnquiryStatus } from '../types'
 
@@ -12,6 +14,7 @@ export const officeKeys = {
   learners: () => [...officeKeys.all, 'learners'] as const,
   learnerDetail: (id: string) => [...officeKeys.learners(), id] as const,
   enrollments: () => [...officeKeys.all, 'enrollments'] as const,
+  licences: () => [...officeKeys.all, 'licences'] as const,
 }
 
 export function useOfficeDashboard() {
@@ -125,6 +128,65 @@ export function useUpdateEnrollmentStatus() {
     }) => officeApi.updateEnrollmentStatus(enrollmentId, status),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: officeKeys.enrollments() })
+    },
+  })
+}
+
+export function useLicences() {
+  return useQuery({
+    queryKey: officeKeys.licences(),
+    queryFn: () => officeApi.getLicences(),
+  })
+}
+
+export function useUpdateLicenceRecord() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      licenceId,
+      values,
+      documentMeta,
+    }: {
+      licenceId: string
+      values: LicenceUpdateValues
+      documentMeta?: { fileName: string; fileSize: number } | null
+    }) => officeApi.updateLicenceRecord(licenceId, values, documentMeta),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: officeKeys.licences() })
+    },
+  })
+}
+
+export function useBookRtoTest() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      licenceId,
+      values,
+    }: {
+      licenceId: string
+      values: RtoBookingValues
+    }) => officeApi.bookRtoTest(licenceId, values),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: officeKeys.licences() })
+    },
+  })
+}
+
+export function useUpdateRtoTestStatus() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      licenceId,
+      testId,
+      status,
+    }: {
+      licenceId: string
+      testId: string
+      status: RtoTestStatus
+    }) => officeApi.updateRtoTestStatus(licenceId, testId, status),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: officeKeys.licences() })
     },
   })
 }
