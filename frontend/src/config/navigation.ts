@@ -219,6 +219,12 @@ export const ROLE_NAVIGATION: Record<UserRole, NavItem[]> = {
       icon: FileText,
       description: 'Enquiry conversion rate and first-attempt pass rate',
     },
+    {
+      title: 'Operational Reports',
+      path: '/owner/reports',
+      icon: FileSpreadsheet,
+      description: 'Daily lessons, enrollments, payments, fleet & RTO reports',
+    },
   ],
 }
 

@@ -1,32 +1,41 @@
-# React + TypeScript + Vite
+# Driving School Management System (DriveFlow)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A team-based full-stack Driving School Management System.
 
-Currently, two official plugins are available:
+## Repository Structure
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- `frontend/` — React + Vite + TypeScript + Tailwind CSS + shadcn/ui PWA frontend (Office, Learner, Parent, Instructor, and Owner portals)
+- `backend/` — FastAPI backend service and background worker
+- `db/` — PostgreSQL schema, functions, views, seed scripts, and integrity checks
+- `infra/` — Docker Compose and k6 load-testing configuration
+- `docs/` — ER diagram and database schema documentation
+- `Makefile` — Root orchestration commands for backend, database, and infrastructure
 
-## React Compiler
+## Running the Frontend
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+cd frontend
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Optional environment configuration: copy `frontend/.env.example` to `frontend/.env` to point `VITE_API_BASE_URL` at the FastAPI backend and toggle `VITE_USE_MOCK_API=false`.
+
+### Frontend Verification Commands
+
+```bash
+cd frontend
+npx tsc -b
+npm run lint
+npm run build
+```
+
+## Running Backend & Infrastructure
+
+Use the root `Makefile` and `.env.example` for Docker Compose services:
+
+```bash
+make up
+make seed
+make logs
+```
