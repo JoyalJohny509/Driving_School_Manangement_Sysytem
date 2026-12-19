@@ -1,0 +1,260 @@
+erDiagram
+    users ||--o{ learners : "user_id"
+    users ||--o{ learners : "parent_user_id"
+    users ||--o{ instructors : "user_id"
+    users ||--o{ notifications : "user_id"
+    users ||--o{ audit_log : "actor_user_id"
+
+    leads ||--o| learners : "lead_id / converted_learner_id"
+
+    learners ||--o{ documents : "learner_id"
+    learners ||--o{ enrollments : "learner_id"
+    learners ||--o{ lessons : "learner_id"
+    learners ||--o{ lesson_notes : "learner_id"
+    learners ||--|| licence_tracking : "learner_id"
+    learners ||--o{ payments : "learner_id"
+    learners ||--o{ invoices : "learner_id"
+    learners ||--o{ test_attempts : "learner_id"
+
+    courses ||--o{ enrollments : "course_id"
+    enrollments ||--o{ lessons : "enrollment_id"
+    enrollments ||--o{ payments : "enrollment_id"
+
+    instructors ||--o{ lessons : "instructor_id"
+    instructors ||--o{ lesson_notes : "instructor_id"
+
+    vehicles ||--o{ lessons : "vehicle_id"
+    vehicles ||--o{ licence_tracking : "test_vehicle_id"
+    vehicles ||--o{ vehicle_costs : "vehicle_id"
+    vehicles ||--o{ vehicle_documents : "vehicle_id"
+    vehicles ||--o{ fines : "vehicle_id"
+
+    lessons ||--o| lesson_notes : "lesson_id"
+    lessons ||--o{ fines : "matched_lesson_id"
+
+    payments ||--o| invoices : "payment_id"
+
+    users {
+        uuid id PK
+        text email UK
+        text phone UK
+        text password_hash
+        text full_name
+        user_role role
+        boolean is_active
+        timestamptz created_at
+    }
+
+    leads {
+        uuid id PK
+        text full_name
+        text phone
+        text source
+        vehicle_type vehicle_wanted
+        boolean has_ll
+        text pickup_address
+        lead_stage stage
+        timestamptz follow_up_at
+        text notes
+        uuid converted_learner_id FK
+        timestamptz created_at
+    }
+
+    learners {
+        uuid id PK
+        uuid user_id FK
+        uuid parent_user_id FK
+        uuid lead_id FK
+        text full_name
+        text phone
+        text address
+        date dob
+        text gender
+        boolean docs_complete
+        timestamptz created_at
+    }
+
+    documents {
+        uuid id PK
+        uuid learner_id FK
+        text doc_type
+        text file_path
+        boolean verified
+        timestamptz uploaded_at
+    }
+
+    courses {
+        uuid id PK
+        text name UK
+        vehicle_type vehicle_kind
+        int total_lessons
+        numeric fee_amount
+        numeric rto_fee_amount
+        numeric extra_lesson_fee
+        boolean is_active
+    }
+
+    enrollments {
+        uuid id PK
+        uuid learner_id FK
+        uuid course_id FK
+        int total_lessons
+        int lessons_remaining
+        text signature_path
+        text enrolled_pdf_path
+        text status
+        timestamptz enrolled_at
+    }
+
+    instructors {
+        uuid id PK
+        uuid user_id FK
+        text full_name
+        text phone
+        text gender
+        time shift_start
+        time shift_end
+        numeric hourly_rate
+        boolean is_available
+    }
+
+    vehicles {
+        uuid id PK
+        text reg_number UK
+        text model
+        vehicle_type vehicle_kind
+        boolean is_available
+        int breakdown_count
+    }
+
+    lessons {
+        uuid id PK
+        uuid enrollment_id FK
+        uuid learner_id FK
+        uuid instructor_id FK
+        uuid vehicle_id FK
+        vehicle_type vehicle_kind
+        tstzrange slot
+        lesson_status status
+        boolean home_pickup
+        boolean is_extra_lesson
+        timestamptz created_at
+    }
+
+    lesson_notes {
+        uuid id PK
+        uuid lesson_id FK
+        uuid instructor_id FK
+        uuid learner_id FK
+        uuid client_id UK
+        jsonb skills_practised
+        int rating
+        text notes
+        timestamptz created_at
+    }
+
+    licence_tracking {
+        uuid id PK
+        uuid learner_id FK
+        licence_stage stage
+        text ll_number
+        date ll_issued_date
+        date earliest_test_date
+        date ll_expiry_date
+        date test_date
+        uuid test_vehicle_id FK
+        int attempt_count
+        timestamptz updated_at
+    }
+
+    payments {
+        uuid id PK
+        uuid enrollment_id FK
+        uuid learner_id FK
+        numeric amount
+        revenue_category category
+        payment_mode mode
+        text reference_no
+        text status
+        timestamptz paid_at
+    }
+
+    invoices {
+        uuid id PK
+        serial invoice_number UK
+        uuid payment_id FK
+        uuid learner_id FK
+        numeric school_fee
+        numeric gst_amount
+        numeric rto_fee
+        numeric total_amount
+        text pdf_path
+        timestamptz issued_at
+    }
+
+    vehicle_costs {
+        uuid id PK
+        uuid vehicle_id FK
+        text cost_type
+        numeric amount
+        text description
+        date incurred_on
+    }
+
+    vehicle_documents {
+        uuid id PK
+        uuid vehicle_id FK
+        text doc_type
+        text doc_number
+        date expiry_date
+        text file_path
+    }
+
+    fines {
+        uuid id PK
+        uuid vehicle_id FK
+        timestamptz fine_time
+        numeric amount
+        text reason
+        uuid matched_lesson_id FK
+        timestamptz created_at
+    }
+
+    notifications {
+        uuid id PK
+        uuid user_id FK
+        text type
+        text message
+        text channel
+        timestamptz read_at
+        timestamptz created_at
+    }
+
+    test_questions {
+        uuid id PK
+        text question_text
+        jsonb options
+        int correct_option_index
+        text category
+        text image_url
+    }
+
+    test_attempts {
+        uuid id PK
+        uuid learner_id FK
+        int score
+        int total_questions
+        boolean passed_readiness
+        timestamptz attempted_at
+    }
+
+    audit_log {
+        uuid id PK
+        uuid actor_user_id FK
+        text action
+        text entity_type
+        uuid entity_id
+        jsonb payload
+        timestamptz created_at
+    }
+
