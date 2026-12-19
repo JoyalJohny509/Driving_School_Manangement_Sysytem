@@ -59,6 +59,7 @@ docker compose --env-file .env -f infra/docker-compose.yml up --build -d
 
 ### 4. Verify Health & Worker
 
+- **Web App (Docker):** `http://localhost:3000` (proxies `/api/` and `/health` to FastAPI)
 - **API Health:** `http://localhost:8000/health` (checks Postgres + `Asia/Kolkata` timezone)
 - **Trigger all 5 reminder jobs on demand:**
   ```powershell
