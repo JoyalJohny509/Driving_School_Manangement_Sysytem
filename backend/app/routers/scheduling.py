@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -296,7 +296,19 @@ async def book_lesson(
         if enr["lessons_remaining"] <= 0:
             raise AppError("NO_LESSONS_REMAINING", "Enrollment has 0 lessons remaining", status_code=400)
 
+    # Acquire deterministic sorted advisory locks before INSERT so concurrent requests
+    # on the same instructor/vehicle never deadlock across the two GiST exclusion indexes.
+    lock_keys = sorted([
+        f"instructor:{body.instructor_id}",
+        f"vehicle:{body.vehicle_id}",
+    ])
+
     try:
+        for lock_key in lock_keys:
+            await db.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+                {"key": lock_key},
+            )
         row = (
             await db.execute(
                 text(
@@ -332,6 +344,15 @@ async def book_lesson(
     except IntegrityError as err:
         await db.rollback()
         _handle_slot_integrity_error(err)
+    except OperationalError as err:
+        await db.rollback()
+        if "deadlock" in str(err.orig).lower():
+            raise AppError(
+                "SLOT_TAKEN",
+                "Instructor or vehicle is already booked for this time slot",
+                status_code=409,
+            )
+        raise
 
     return _serialize_lesson(dict(row))
 
