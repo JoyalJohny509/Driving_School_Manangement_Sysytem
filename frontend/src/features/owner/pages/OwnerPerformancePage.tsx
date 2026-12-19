@@ -1,6 +1,7 @@
-import { Award, Star, TrendingUp, Users } from 'lucide-react'
+import { Award, Download, Star, TrendingUp, Users } from 'lucide-react'
 import { ErrorState, LoadingState } from '@/components/shared/StateViews'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import {
   Card,
   CardContent,
@@ -150,6 +151,89 @@ export function OwnerPerformancePage() {
                   </TableCell>
                 </TableRow>
               ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+      {/* Instructor Payroll Estimate (hours x rate) */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-4">
+          <div>
+            <CardTitle className="text-base">
+              Instructor Payroll Summary (Hours &times; Rate)
+            </CardTitle>
+            <CardDescription>
+              Estimated payout from completed lessons (45m car / 30m scooter)
+            </CardDescription>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const rows = instructorPerformance.map((inst) => {
+                const hrs =
+                  Math.round(
+                    inst.lessonsCompleted *
+                      (inst.specialization === 'scooter' ? 0.5 : 0.75) *
+                      100
+                  ) / 100
+                const rate = inst.specialization === 'scooter' ? 350 : 450
+                return [
+                  inst.name,
+                  inst.specialization,
+                  inst.lessonsCompleted,
+                  hrs.toFixed(2),
+                  rate,
+                  (hrs * rate).toFixed(2),
+                ].join(',')
+              })
+              const csv = [
+                'Instructor,Specialization,Completed Lessons,Hours Taught,Hourly Rate (INR),Payout (INR)',
+                ...rows,
+              ].join('\n')
+              const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+              const url = URL.createObjectURL(blob)
+              const a = document.createElement('a')
+              a.href = url
+              a.download = 'instructor_payroll.csv'
+              a.click()
+              URL.revokeObjectURL(url)
+            }}
+          >
+            <Download className="size-4" />
+            Export CSV
+          </Button>
+        </CardHeader>
+        <CardContent className="p-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Instructor</TableHead>
+                <TableHead>Completed Lessons</TableHead>
+                <TableHead>Hours Taught</TableHead>
+                <TableHead>Hourly Rate</TableHead>
+                <TableHead className="text-right">Estimated Payout</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {instructorPerformance.map((inst) => {
+                const hours =
+                  inst.lessonsCompleted *
+                  (inst.specialization === 'scooter' ? 0.5 : 0.75)
+                const rate = inst.specialization === 'scooter' ? 350 : 450
+                const payout = Math.round(hours * rate)
+                return (
+                  <TableRow key={`payroll-${inst.instructorId}`}>
+                    <TableCell className="font-medium">{inst.name}</TableCell>
+                    <TableCell>{inst.lessonsCompleted}</TableCell>
+                    <TableCell>{hours.toFixed(2)} hrs</TableCell>
+                    <TableCell>₹{rate}/hr</TableCell>
+                    <TableCell className="text-right font-semibold">
+                      ₹{payout.toLocaleString('en-IN')}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
             </TableBody>
           </Table>
         </CardContent>

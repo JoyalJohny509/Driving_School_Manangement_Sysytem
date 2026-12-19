@@ -179,3 +179,68 @@ async def export_dashboard_pdf(
         media_type="application/pdf",
         headers={"Content-Disposition": 'inline; filename="owner_dashboard_report.pdf"'},
     )
+
+
+@router.get("/dashboard/payroll")
+async def get_instructor_payroll(
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_role("owner", "office")),
+):
+    rows = (
+        await db.execute(
+            text(
+                """
+                SELECT
+                    i.id AS instructor_id,
+                    i.full_name,
+                    i.gender,
+                    i.hourly_rate,
+                    COUNT(l.id) FILTER (WHERE l.status = 'completed') AS completed_lessons,
+                    COALESCE(
+                        ROUND(
+                            SUM(
+                                CASE WHEN l.status = 'completed'
+                                     THEN EXTRACT(EPOCH FROM (upper(l.slot) - lower(l.slot))) / 3600.0
+                                     ELSE 0
+                                END
+                            )::numeric,
+                            2
+                        ),
+                        0
+                    ) AS hours_taught
+                FROM instructors i
+                LEFT JOIN lessons l ON l.instructor_id = i.id
+                GROUP BY i.id, i.full_name, i.gender, i.hourly_rate
+                ORDER BY hours_taught DESC, i.full_name ASC
+                """
+            )
+        )
+    ).mappings().all()
+
+    items = []
+    total_payout = 0.0
+    total_hours = 0.0
+    for r in rows:
+        hours = float(r["hours_taught"])
+        rate = float(r["hourly_rate"])
+        payout = round(hours * rate, 2)
+        total_hours += hours
+        total_payout += payout
+        items.append(
+            {
+                "instructor_id": str(r["instructor_id"]),
+                "full_name": r["full_name"],
+                "gender": r["gender"],
+                "completed_lessons": int(r["completed_lessons"]),
+                "hours_taught": hours,
+                "hourly_rate": rate,
+                "payout_amount": payout,
+            }
+        )
+
+    return {
+        "count": len(items),
+        "total_hours": round(total_hours, 2),
+        "total_payout": round(total_payout, 2),
+        "items": items,
+    }
