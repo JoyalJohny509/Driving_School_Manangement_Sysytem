@@ -41,15 +41,18 @@ export function useOfflineSync(): OfflineSyncState {
       for (const note of pending) {
         await updateNoteSyncStatus(note.clientMutationId, 'syncing')
         try {
+          const clientId = note.client_id || note.clientMutationId
           await apiClient.post(
             `/instructor/lessons/${note.lessonId}/notes`,
             {
               learner_id: note.learnerId,
               notes: note.notes,
+              rating: note.rating,
               skill_ratings: note.skillRatings,
-              client_mutation_id: note.clientMutationId,
+              client_id: clientId,
+              client_mutation_id: clientId,
             },
-            { idempotencyKey: note.clientMutationId }
+            { idempotencyKey: clientId }
           )
           await updateNoteSyncStatus(note.clientMutationId, 'synced')
         } catch (err) {

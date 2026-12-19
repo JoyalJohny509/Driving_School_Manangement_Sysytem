@@ -1,4 +1,4 @@
-import { apiClient, USE_MOCK_API } from '@/lib/api/client'
+import { apiRequest, USE_MOCKS } from '@/lib/api/client'
 import { INITIAL_ENROLLMENTS } from '../data/mockEnrollmentsData'
 import { INITIAL_LICENCES } from '../data/mockLicencesData'
 import {
@@ -40,9 +40,8 @@ const delay = (ms = 120) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export const officeApi = {
   async getDashboardSummary(): Promise<OfficeDashboardSummary> {
-    if (!USE_MOCK_API) {
-      // Coordinate with FastAPI backend contract when available
-      return apiClient.get<OfficeDashboardSummary>('/office/dashboard')
+    if (!USE_MOCKS) {
+      return apiRequest<OfficeDashboardSummary>('/office/dashboard')
     }
     await delay()
 
@@ -53,7 +52,7 @@ export const officeApi = {
       (e) => e.status === 'new'
     ).length
     const todaysLessons = lessonsStore.filter(
-      (l) => l.date === '2026-12-19' && l.status === 'scheduled'
+      (l) => l.date === new Date().toISOString().split('T')[0] && l.status === 'scheduled'
     )
     const pendingLearners = learnersStore.filter((l) => l.pendingAmount > 0)
     const pendingPaymentsAmount = pendingLearners.reduce(
@@ -76,16 +75,19 @@ export const officeApi = {
   },
 
   async getEnquiries(): Promise<Enquiry[]> {
-    if (!USE_MOCK_API) {
-      return apiClient.get<Enquiry[]>('/office/enquiries')
+    if (!USE_MOCKS) {
+      return apiRequest<Enquiry[]>('/office/enquiries')
     }
     await delay()
     return [...enquiriesStore]
   },
 
   async createEnquiry(values: EnquiryFormValues): Promise<Enquiry> {
-    if (!USE_MOCK_API) {
-      return apiClient.post<Enquiry>('/office/enquiries', values)
+    if (!USE_MOCKS) {
+      return apiRequest<Enquiry>('/office/enquiries', {
+        method: 'POST',
+        body: values,
+      })
     }
     await delay()
     const nextNumber = 1043 + enquiriesStore.length
@@ -112,9 +114,10 @@ export const officeApi = {
     enquiryId: string,
     status: EnquiryStatus
   ): Promise<Enquiry> {
-    if (!USE_MOCK_API) {
-      return apiClient.patch<Enquiry>(`/office/enquiries/${enquiryId}`, {
-        status,
+    if (!USE_MOCKS) {
+      return apiRequest<Enquiry>(`/office/enquiries/${enquiryId}`, {
+        method: 'PATCH',
+        body: { status },
       })
     }
     await delay(80)
@@ -130,8 +133,8 @@ export const officeApi = {
   },
 
   async getLearners(): Promise<Learner[]> {
-    if (!USE_MOCK_API) {
-      return apiClient.get<Learner[]>('/office/learners')
+    if (!USE_MOCKS) {
+      return apiRequest<Learner[]>('/office/learners')
     }
     await delay()
     return [...learnersStore]
@@ -140,8 +143,8 @@ export const officeApi = {
   async getLearnerById(
     learnerId: string
   ): Promise<{ learner: Learner; lessons: LearnerLesson[] }> {
-    if (!USE_MOCK_API) {
-      return apiClient.get<{ learner: Learner; lessons: LearnerLesson[] }>(
+    if (!USE_MOCKS) {
+      return apiRequest<{ learner: Learner; lessons: LearnerLesson[] }>(
         `/office/learners/${learnerId}`
       )
     }
@@ -152,6 +155,39 @@ export const officeApi = {
     }
     const lessons = lessonsStore.filter((l) => l.learnerId === learnerId)
     return { learner, lessons }
+  },
+
+  updateLearnerSkills(
+    learnerId: string,
+    skillRatings: Record<string, number>
+  ): Learner | null {
+    const existing = learnersStore.find((l) => l.id === learnerId)
+    if (!existing) return null
+
+    const nextSkills = existing.skills.map((item) => {
+      const lower = item.skill.toLowerCase()
+      const matched = Object.entries(skillRatings).find(([key]) =>
+        lower.includes(key.toLowerCase().split(' ')[0])
+      )
+      return matched ? { ...item, score: matched[1] } : item
+    })
+
+    // Add Hill Start explicitly if missing and submitted by instructor
+    if (
+      skillRatings['Hill Start'] !== undefined &&
+      !nextSkills.some((s) => s.skill.toLowerCase().includes('hill'))
+    ) {
+      nextSkills.push({
+        skill: 'Hill Start',
+        score: skillRatings['Hill Start'],
+      })
+    }
+
+    const updated: Learner = { ...existing, skills: nextSkills }
+    learnersStore = learnersStore.map((l) =>
+      l.id === learnerId ? updated : l
+    )
+    return updated
   },
 
   updateLearnerProfile(
@@ -178,10 +214,13 @@ export const officeApi = {
     values: LearnerFormValues,
     sourceEnquiryId?: string
   ): Promise<Learner> {
-    if (!USE_MOCK_API) {
-      return apiClient.post<Learner>('/office/learners', {
-        ...values,
-        source_enquiry_id: sourceEnquiryId,
+    if (!USE_MOCKS) {
+      return apiRequest<Learner>('/office/learners', {
+        method: 'POST',
+        body: {
+          ...values,
+          source_enquiry_id: sourceEnquiryId,
+        },
       })
     }
     await delay()
@@ -231,9 +270,8 @@ export const officeApi = {
   },
 
   async getEnrollments(): Promise<Enrollment[]> {
-    if (!USE_MOCK_API) {
-      // Coordinate with FastAPI backend contract when available
-      return apiClient.get<Enrollment[]>('/office/enrollments')
+    if (!USE_MOCKS) {
+      return apiRequest<Enrollment[]>('/office/enrollments')
     }
     await delay()
     return [...enrollmentsStore]
@@ -243,10 +281,13 @@ export const officeApi = {
     values: EnrollmentFormValues,
     documents: EnrollmentDocument[]
   ): Promise<Enrollment> {
-    if (!USE_MOCK_API) {
-      return apiClient.post<Enrollment>('/office/enrollments', {
-        ...values,
-        documents,
+    if (!USE_MOCKS) {
+      return apiRequest<Enrollment>('/office/enrollments', {
+        method: 'POST',
+        body: {
+          ...values,
+          documents,
+        },
       })
     }
     await delay()
@@ -300,9 +341,10 @@ export const officeApi = {
     enrollmentId: string,
     status: EnrollmentStatus
   ): Promise<Enrollment> {
-    if (!USE_MOCK_API) {
-      return apiClient.patch<Enrollment>(`/office/enrollments/${enrollmentId}`, {
-        status,
+    if (!USE_MOCKS) {
+      return apiRequest<Enrollment>(`/office/enrollments/${enrollmentId}`, {
+        method: 'PATCH',
+        body: { status },
       })
     }
     await delay(80)
@@ -342,9 +384,8 @@ export const officeApi = {
   },
 
   async getLicences(): Promise<LicenceRecord[]> {
-    if (!USE_MOCK_API) {
-      // Coordinate with FastAPI backend contract when available
-      return apiClient.get<LicenceRecord[]>('/office/licences')
+    if (!USE_MOCKS) {
+      return apiRequest<LicenceRecord[]>('/office/licences')
     }
     await delay()
     return [...licencesStore]
@@ -355,10 +396,13 @@ export const officeApi = {
     values: LicenceUpdateValues,
     documentMeta?: { fileName: string; fileSize: number } | null
   ): Promise<LicenceRecord> {
-    if (!USE_MOCK_API) {
-      return apiClient.patch<LicenceRecord>(`/office/licences/${licenceId}`, {
-        ...values,
-        documentMeta,
+    if (!USE_MOCKS) {
+      return apiRequest<LicenceRecord>(`/office/licences/${licenceId}`, {
+        method: 'PATCH',
+        body: {
+          ...values,
+          documentMeta,
+        },
       })
     }
     await delay(100)
@@ -392,10 +436,13 @@ export const officeApi = {
     licenceId: string,
     values: RtoBookingValues
   ): Promise<RtoTestRecord> {
-    if (!USE_MOCK_API) {
-      return apiClient.post<RtoTestRecord>(
+    if (!USE_MOCKS) {
+      return apiRequest<RtoTestRecord>(
         `/office/licences/${licenceId}/rto-tests`,
-        values
+        {
+          method: 'POST',
+          body: values,
+        }
       )
     }
     await delay(100)
@@ -425,10 +472,13 @@ export const officeApi = {
     testId: string,
     status: RtoTestStatus
   ): Promise<LicenceRecord> {
-    if (!USE_MOCK_API) {
-      return apiClient.patch<LicenceRecord>(
+    if (!USE_MOCKS) {
+      return apiRequest<LicenceRecord>(
         `/office/licences/${licenceId}/rto-tests/${testId}`,
-        { status }
+        {
+          method: 'PATCH',
+          body: { status },
+        }
       )
     }
     await delay(80)

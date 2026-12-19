@@ -3,19 +3,21 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const badgeVariants = cva(
-  'inline-flex items-center justify-center rounded-md border px-2 py-0.5 text-xs font-medium w-fit whitespace-nowrap shrink-0 [&>svg]:size-3 gap-1 [&>svg]:pointer-events-none transition-[color,box-shadow]',
+  'inline-flex items-center justify-center rounded-full border px-2 py-0.5 text-[11px] font-medium w-fit whitespace-nowrap shrink-0 [&>svg]:size-3 gap-1 [&>svg]:pointer-events-none transition-[color,box-shadow]',
   {
     variants: {
       variant: {
-        default: 'border-transparent bg-primary text-primary-foreground',
-        secondary: 'border-transparent bg-secondary text-secondary-foreground',
+        default:
+          'border-status-info-border bg-status-info-muted text-status-info-foreground',
+        secondary:
+          'border-border bg-secondary text-secondary-foreground',
         destructive:
-          'border-transparent bg-destructive text-destructive-foreground',
-        outline: 'text-foreground',
+          'border-status-conflict-border bg-status-conflict-muted text-status-conflict-foreground',
+        outline: 'border-border bg-card text-foreground',
         success:
-          'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300',
+          'border-status-ready-border bg-status-ready-muted text-status-ready-foreground',
         warning:
-          'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
+          'border-status-warning-border bg-status-warning-muted text-status-warning-foreground',
       },
     },
     defaultVariants: {
@@ -39,4 +41,3 @@ function Badge({
 }
 
 export { Badge, badgeVariants }
-

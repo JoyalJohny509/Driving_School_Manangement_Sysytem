@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
+import { WorkflowStepper } from '@/components/shared/WorkflowStepper'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   Dialog,
   DialogContent,
@@ -21,19 +23,27 @@ import {
   REGISTRATION_FEE,
   type EnrollmentFormValues,
 } from '../enrollmentSchemas'
-import type { EnrollmentDocument } from '../enrollmentTypes'
+import type { Enrollment, EnrollmentDocument } from '../enrollmentTypes'
 import { useCreateEnrollment, useLearners } from '../hooks/useOfficeQueries'
 import { DocumentUploadSection } from './DocumentUploadSection'
 import { SignaturePadSection } from './SignaturePadSection'
 
+const CourseVignette3D = lazy(
+  () => import('@/components/three/CourseVignette3D')
+)
+
 interface EnrollmentFormDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  defaultLearnerId?: string
+  onCreated?: (enrollment: Enrollment) => void
 }
 
 export function EnrollmentFormDialog({
   open,
   onOpenChange,
+  defaultLearnerId,
+  onCreated,
 }: EnrollmentFormDialogProps) {
   const { data: learners = [] } = useLearners()
   const createEnrollment = useCreateEnrollment()
@@ -78,6 +88,11 @@ export function EnrollmentFormDialog({
   const balance = Math.max(0, totalFee - paidAmount)
 
   useEffect(() => {
+    if (!open || !defaultLearnerId) return
+    setValue('learnerId', defaultLearnerId, { shouldValidate: true })
+  }, [open, defaultLearnerId, setValue])
+
+  useEffect(() => {
     if (!selectedLearnerId) return
     const learner = learners.find((l) => l.id === selectedLearnerId)
     if (learner) {
@@ -94,8 +109,9 @@ export function EnrollmentFormDialog({
   }
 
   const onSubmit = async (values: EnrollmentFormValues) => {
-    await createEnrollment.mutateAsync({ values, documents })
+    const created = await createEnrollment.mutateAsync({ values, documents })
     handleClose(false)
+    onCreated?.(created)
   }
 
   return (
@@ -108,6 +124,8 @@ export function EnrollmentFormDialog({
             capture their digital signature.
           </DialogDescription>
         </DialogHeader>
+
+        <WorkflowStepper currentStep={3} />
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
           {/* Learner & Course Selection */}
@@ -154,25 +172,35 @@ export function EnrollmentFormDialog({
             </div>
           </div>
 
-          {/* Course Highlights */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-4 py-2.5 text-xs">
-            <div>
-              <span className="font-semibold">{selectedCourse.name}</span>
-              <span className="mx-2 text-muted-foreground">·</span>
-              <span className="text-muted-foreground">
+          {/* Course Highlights + Borderless 3D Vignette */}
+          <div className="grid items-center gap-4 rounded-lg border border-border bg-background/60 p-4 sm:grid-cols-12">
+            <div className="space-y-2.5 text-xs sm:col-span-6">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold">
+                  {selectedCourse.name}
+                </span>
+                <Badge variant="outline" className="capitalize">
+                  {selectedCourse.vehicleType}
+                </Badge>
+              </div>
+              <p className="text-muted-foreground">
                 {selectedCourse.description}
-              </span>
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Badge variant="secondary" className="tabular-nums">
+                  {selectedCourse.includedLessons} Lessons
+                </Badge>
+                <Badge variant="default" className="tabular-nums">
+                  ₹{selectedCourse.price.toLocaleString('en-IN')}
+                </Badge>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <Badge variant="outline" className="capitalize">
-                {selectedCourse.vehicleType}
-              </Badge>
-              <Badge variant="secondary">
-                {selectedCourse.includedLessons} Lessons Included
-              </Badge>
-              <Badge variant="default">
-                ₹{selectedCourse.price.toLocaleString('en-IN')}
-              </Badge>
+            <div className="sm:col-span-6">
+              <Suspense
+                fallback={<Skeleton className="h-[210px] w-full rounded-lg" />}
+              >
+                <CourseVignette3D courseId={selectedCourse.id} />
+              </Suspense>
             </div>
           </div>
 
@@ -221,14 +249,11 @@ export function EnrollmentFormDialog({
                 <span>Registration &amp; Materials</span>
                 <span>₹{REGISTRATION_FEE.toLocaleString('en-IN')}</span>
               </div>
-              <div className="flex justify-between text-muted-foreground">
-                <span>Discount</span>
-                <span>- ₹{discount.toLocaleString('en-IN')}</span>
-              </div>
-              <Separator />
               <div className="flex justify-between font-semibold">
                 <span>Total Fee</span>
-                <span>₹{totalFee.toLocaleString('en-IN')}</span>
+                <span className="tabular-nums">
+                  ₹{totalFee.toLocaleString('en-IN')}
+                </span>
               </div>
               <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
                 <span>Paid Now</span>
@@ -241,21 +266,6 @@ export function EnrollmentFormDialog({
             </div>
 
             <div className="space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="enr-discount">Discount (₹)</Label>
-                <Input
-                  id="enr-discount"
-                  type="number"
-                  aria-invalid={Boolean(errors.discount)}
-                  {...register('discount', { valueAsNumber: true })}
-                />
-                {errors.discount && (
-                  <p className="text-xs text-destructive">
-                    {errors.discount.message}
-                  </p>
-                )}
-              </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="enr-paid">Partial / Full Paid (₹)</Label>

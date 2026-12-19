@@ -11,9 +11,9 @@ interface StatCardProps {
 }
 
 const TONE_STYLES: Record<NonNullable<StatCardProps['tone']>, string> = {
-  primary: 'bg-primary/10 text-primary',
-  success: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
-  warning: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+  primary: 'bg-muted text-foreground',
+  success: 'bg-status-ready-muted text-status-ready-foreground',
+  warning: 'bg-status-warning-muted text-status-warning-foreground',
   neutral: 'bg-muted text-muted-foreground',
 }
 
@@ -29,7 +29,7 @@ export function StatCard({
       <CardContent className="flex items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
           <p className="text-xs font-medium text-muted-foreground">{title}</p>
-          <p className="text-2xl font-bold tracking-tight">{value}</p>
+          <p className="text-2xl font-semibold tracking-tight tabular-nums">{value}</p>
           <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
         </div>
         <div

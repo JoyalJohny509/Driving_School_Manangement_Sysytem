@@ -1,5 +1,19 @@
-import { useMemo, useState } from 'react'
-import { Calendar, CalendarDays, Clock, MapPin, Plus, XCircle } from 'lucide-react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import {
+  Calendar,
+  CalendarDays,
+  Clock,
+  CreditCard,
+  MapPin,
+  Moon,
+  Plus,
+  Sun,
+  Sunrise,
+  XCircle,
+} from 'lucide-react'
+import type { TimeOfDayPreset } from '@/components/three/BookingStage3D'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   EmptyState,
   ErrorState,
@@ -16,6 +30,8 @@ import {
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import type { Enrollment } from '@/features/office/enrollmentTypes'
+import { useEnrollments } from '@/features/office/hooks/useOfficeQueries'
 import { LessonFormDialog } from '../components/LessonFormDialog'
 import {
   useInstructors,
@@ -26,7 +42,11 @@ import {
 import type { ScheduledLesson, ScheduledLessonStatus } from '../types'
 import { formatTimeRange } from '../utils/conflictDetection'
 
-const DEFAULT_DATE = '2026-12-19'
+const BookingStage3D = lazy(
+  () => import('@/components/three/BookingStage3D')
+)
+
+const DEFAULT_DATE = new Date().toISOString().split('T')[0]
 
 function getWeekDates(anchorDate: string): string[] {
   const [y, m, d] = anchorDate.split('-').map(Number)
@@ -50,18 +70,40 @@ const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 const STATUS_BADGE_MAP: Record<
   ScheduledLessonStatus,
-  { label: string; variant: 'default' | 'warning' | 'success' | 'destructive' }
+  {
+    label: string
+    variant: 'default' | 'warning' | 'success' | 'destructive'
+    borderClass: string
+  }
 > = {
-  scheduled: { label: 'Scheduled', variant: 'default' },
-  in_progress: { label: 'In Progress', variant: 'warning' },
-  completed: { label: 'Completed', variant: 'success' },
-  cancelled: { label: 'Cancelled', variant: 'destructive' },
+  scheduled: {
+    label: 'Scheduled',
+    variant: 'default',
+    borderClass: 'border-l-4 border-l-primary',
+  },
+  in_progress: {
+    label: 'In Progress',
+    variant: 'warning',
+    borderClass: 'border-l-4 border-l-status-warning',
+  },
+  completed: {
+    label: 'Completed',
+    variant: 'success',
+    borderClass: 'border-l-4 border-l-status-ready',
+  },
+  cancelled: {
+    label: 'Cancelled',
+    variant: 'destructive',
+    borderClass: 'border-l-4 border-l-status-conflict',
+  },
 }
 
 export function SchedulingPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
   const { data: lessons, isLoading, isError, refetch } = useScheduledLessons()
   const { data: instructors = [] } = useInstructors()
   const { data: vehicles = [] } = useVehicles()
+  const { data: enrollments = [] } = useEnrollments()
   const updateStatus = useUpdateLessonStatus()
 
   const [viewMode, setViewMode] = useState<'daily' | 'weekly'>('daily')
@@ -75,6 +117,36 @@ export function SchedulingPage() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [rescheduleTarget, setRescheduleTarget] =
     useState<ScheduledLesson | null>(null)
+  const [handoffEnrollment, setHandoffEnrollment] =
+    useState<Enrollment | null>(null)
+  const [stageVehicle, setStageVehicle] = useState<'car' | 'scooter'>('car')
+  const [stageTime, setStageTime] = useState<TimeOfDayPreset>('midday')
+  const [stageHomePickup, setStageHomePickup] = useState(true)
+  const [simulateConflict, setSimulateConflict] = useState(false)
+
+  const enrollmentIdParam = searchParams.get('enrollmentId')
+
+  useEffect(() => {
+    if (!enrollmentIdParam || enrollments.length === 0) return
+    const matched = enrollments.find((e) => e.id === enrollmentIdParam)
+    if (matched) {
+      setRescheduleTarget(null)
+      setHandoffEnrollment(matched)
+      setDialogOpen(true)
+    }
+  }, [enrollmentIdParam, enrollments])
+
+  const handleDialogOpenChange = (open: boolean) => {
+    setDialogOpen(open)
+    if (!open) {
+      setHandoffEnrollment(null)
+      if (enrollmentIdParam) {
+        const next = new URLSearchParams(searchParams)
+        next.delete('enrollmentId')
+        setSearchParams(next, { replace: true })
+      }
+    }
+  }
 
   const weekDates = useMemo(() => getWeekDates(selectedDate), [selectedDate])
 
@@ -166,6 +238,119 @@ export function SchedulingPage() {
         </div>
       </div>
 
+      {/* Floating Uber-style 3D Booking Stage Preview */}
+      <Card className="overflow-hidden py-0">
+        <div className="grid gap-0 lg:grid-cols-12">
+          <div className="flex flex-col justify-between gap-4 p-5 lg:col-span-5">
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                Live Dispatch Stage
+              </p>
+              <h3 className="text-lg font-bold">
+                Preview slot lighting &amp; conflict alerts
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Switch vehicle type, IST time-of-day band, or preview the red
+                hazard feedback triggered by a Postgres 409 SLOT_TAKEN error.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-medium text-muted-foreground">
+                  Vehicle Type
+                </p>
+                <div className="inline-flex rounded-full border bg-muted/50 p-1">
+                  {(['car', 'scooter'] as const).map((type) => (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => setStageVehicle(type)}
+                      className={`rounded-full px-4 py-1 text-xs font-semibold capitalize transition-colors ${
+                        stageVehicle === type
+                          ? 'bg-primary text-primary-foreground'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {type === 'car' ? 'Car (45m)' : 'Scooter (30m)'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-medium text-muted-foreground">
+                  Time of Day (IST)
+                </p>
+                <div className="inline-flex flex-wrap gap-1 rounded-full border bg-muted/50 p-1">
+                  {(
+                    [
+                      { id: 'morning', label: '6–9 AM', icon: Sunrise },
+                      { id: 'midday', label: 'Midday', icon: Sun },
+                      { id: 'evening', label: '6–8 PM', icon: Moon },
+                    ] as const
+                  ).map(({ id, label, icon: Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setStageTime(id)}
+                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                        stageTime === id
+                          ? 'bg-primary text-primary-foreground'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      <Icon className="size-3" />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={stageHomePickup ? 'default' : 'outline'}
+                  className={
+                    stageHomePickup
+                      ? 'bg-accent-blue text-white hover:bg-accent-blue/90'
+                      : ''
+                  }
+                  onClick={() => setStageHomePickup((v) => !v)}
+                >
+                  {stageHomePickup ? 'Home Pick-up: ON' : 'Home Pick-up: OFF'}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={simulateConflict ? 'destructive' : 'outline'}
+                  onClick={() => setSimulateConflict((v) => !v)}
+                >
+                  {simulateConflict
+                    ? 'Clear 409 Conflict'
+                    : 'Test 409 SLOT_TAKEN'}
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          <div className="border-t p-3 lg:col-span-7 lg:border-t-0 lg:border-l">
+            <Suspense
+              fallback={<Skeleton className="h-[260px] w-full rounded-2xl" />}
+            >
+              <BookingStage3D
+                compact
+                vehicleType={stageVehicle}
+                timeOfDay={stageTime}
+                homePickup={stageHomePickup}
+                conflict={simulateConflict}
+              />
+            </Suspense>
+          </div>
+        </div>
+      </Card>
+
       {/* Filters */}
       <Card className="py-4">
         <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -244,7 +429,7 @@ export function SchedulingPage() {
             {filteredLessons.map((lesson) => {
               const badge = STATUS_BADGE_MAP[lesson.status]
               return (
-                <Card key={lesson.id} className="py-4">
+                <Card key={lesson.id} className={`py-4 ${badge.borderClass}`}>
                   <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
@@ -281,10 +466,23 @@ export function SchedulingPage() {
                     {lesson.status !== 'cancelled' &&
                       lesson.status !== 'completed' && (
                         <div className="flex flex-wrap items-center gap-2">
+                          <Button size="sm" variant="ghost" asChild>
+                            <Link
+                              to={`/office/payments?enrollmentId=${encodeURIComponent(
+                                enrollments.find(
+                                  (e) => e.learnerId === lesson.learnerId
+                                )?.id ?? ''
+                              )}`}
+                            >
+                              <CreditCard className="size-3.5" />
+                              Payment
+                            </Link>
+                          </Button>
                           <Button
                             size="sm"
                             variant="outline"
                             onClick={() => {
+                              setHandoffEnrollment(null)
                               setRescheduleTarget(lesson)
                               setDialogOpen(true)
                             }}
@@ -373,8 +571,9 @@ export function SchedulingPage() {
 
       <LessonFormDialog
         open={dialogOpen}
-        onOpenChange={setDialogOpen}
+        onOpenChange={handleDialogOpenChange}
         rescheduleLesson={rescheduleTarget}
+        defaultEnrollment={handoffEnrollment}
         defaultDate={selectedDate}
       />
     </div>

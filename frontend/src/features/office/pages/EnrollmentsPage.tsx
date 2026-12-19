@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Eye, PenTool, Plus, Search } from 'lucide-react'
 import {
   EmptyState,
@@ -26,6 +27,8 @@ import type { EnrollmentStatus } from '../enrollmentTypes'
 import { useEnrollments } from '../hooks/useOfficeQueries'
 
 export function EnrollmentsPage() {
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { data: enrollments, isLoading, isError, refetch } = useEnrollments()
 
   const [search, setSearch] = useState('')
@@ -35,7 +38,30 @@ export function EnrollmentsPage() {
   )
 
   const [createOpen, setCreateOpen] = useState(false)
+  const [defaultLearnerId, setDefaultLearnerId] = useState<string | undefined>(
+    undefined
+  )
   const [selectedId, setSelectedId] = useState<string | null>(null)
+
+  const learnerIdParam = searchParams.get('learnerId')
+
+  useEffect(() => {
+    if (!learnerIdParam) return
+    setDefaultLearnerId(learnerIdParam)
+    setCreateOpen(true)
+  }, [learnerIdParam])
+
+  const handleCreateOpenChange = (open: boolean) => {
+    setCreateOpen(open)
+    if (!open) {
+      setDefaultLearnerId(undefined)
+      if (learnerIdParam) {
+        const next = new URLSearchParams(searchParams)
+        next.delete('learnerId')
+        setSearchParams(next, { replace: true })
+      }
+    }
+  }
 
   const filtered = useMemo(() => {
     if (!enrollments) return []
@@ -232,7 +258,16 @@ export function EnrollmentsPage() {
         </Card>
       )}
 
-      <EnrollmentFormDialog open={createOpen} onOpenChange={setCreateOpen} />
+      <EnrollmentFormDialog
+        open={createOpen}
+        onOpenChange={handleCreateOpenChange}
+        defaultLearnerId={defaultLearnerId}
+        onCreated={(created) =>
+          navigate(
+            `/office/schedule?enrollmentId=${encodeURIComponent(created.id)}`
+          )
+        }
+      />
       <EnrollmentDetailDialog
         enrollment={selectedEnrollment}
         onOpenChange={(open) => {

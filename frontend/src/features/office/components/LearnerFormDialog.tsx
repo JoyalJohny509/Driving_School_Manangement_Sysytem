@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowRight, CheckCircle2 } from 'lucide-react'
 import { useForm } from 'react-hook-form'
+import { WorkflowStepper } from '@/components/shared/WorkflowStepper'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -146,6 +147,8 @@ export function LearnerFormDialog({
           </DialogDescription>
         </DialogHeader>
 
+        <WorkflowStepper currentStep={2} />
+
         {sourceEnquiry && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/25 bg-primary/5 px-3.5 py-2.5 text-xs">
             <div className="flex items-center gap-2 font-medium">
@@ -231,7 +234,7 @@ export function LearnerFormDialog({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="lrn-emergency">Emergency Contact *</Label>
+              <Label htmlFor="lrn-emergency">Guardian / Emergency Phone *</Label>
               <Input
                 id="lrn-emergency"
                 placeholder="+91 98860 99001"

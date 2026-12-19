@@ -1,5 +1,5 @@
 import { officeApi } from '@/features/office/api/officeApi'
-import { apiClient, USE_MOCK_API } from '@/lib/api/client'
+import { apiRequest, USE_MOCKS } from '@/lib/api/client'
 import {
   calculateGstBreakdown,
   DEMO_GST_CONFIG,
@@ -14,16 +14,16 @@ const delay = (ms = 100) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export const paymentsApi = {
   async getPayments(): Promise<PaymentTransaction[]> {
-    if (!USE_MOCK_API) {
-      return apiClient.get<PaymentTransaction[]>('/office/payments')
+    if (!USE_MOCKS) {
+      return apiRequest<PaymentTransaction[]>('/office/payments')
     }
     await delay()
     return [...paymentsStore]
   },
 
   async getLearnerFeeSummaries(): Promise<LearnerFeeSummary[]> {
-    if (!USE_MOCK_API) {
-      return apiClient.get<LearnerFeeSummary[]>('/office/payments/summaries')
+    if (!USE_MOCKS) {
+      return apiRequest<LearnerFeeSummary[]>('/office/payments/summaries')
     }
     const enrollments = await officeApi.getEnrollments()
     return enrollments.map((enr) => {
@@ -55,8 +55,11 @@ export const paymentsApi = {
   async recordPayment(
     values: PaymentRecordFormValues
   ): Promise<PaymentTransaction> {
-    if (!USE_MOCK_API) {
-      return apiClient.post<PaymentTransaction>('/office/payments', values)
+    if (!USE_MOCKS) {
+      return apiRequest<PaymentTransaction>('/office/payments', {
+        method: 'POST',
+        body: values,
+      })
     }
     await delay(100)
 

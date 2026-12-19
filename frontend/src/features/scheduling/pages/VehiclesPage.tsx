@@ -1,5 +1,16 @@
-import { useMemo, useState } from 'react'
-import { Car, CheckCircle2, Search, Wrench } from 'lucide-react'
+import { lazy, Suspense, useMemo, useState } from 'react'
+import { AlertTriangle, Car, CheckCircle2, Search, Wrench } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import type { XRayStatus, XRayTab } from '@/components/three/VehicleXRay3D'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   EmptyState,
   ErrorState,
@@ -20,19 +31,108 @@ import {
 import { StatCard } from '@/features/office/components/StatCard'
 import {
   useInstructors,
+  useSaveLesson,
+  useScheduledLessons,
   useUpdateVehicle,
   useVehicles,
 } from '../hooks/useSchedulingQueries'
-import type { FleetVehicleType, VehicleStatus } from '../types'
+import type { FleetVehicle, FleetVehicleType, VehicleStatus } from '../types'
+
+const VehicleXRay3D = lazy(
+  () => import('@/components/three/VehicleXRay3D')
+)
+
+function mapVehicleStatusTo3D(status: VehicleStatus): XRayStatus {
+  if (status === 'available') return 'available'
+  if (status === 'in_use') return 'in_lesson'
+  return 'breakdown'
+}
 
 export function VehiclesPage() {
   const { data: vehicles, isLoading, isError, refetch } = useVehicles()
   const { data: instructors = [] } = useInstructors()
+  const { data: lessons = [] } = useScheduledLessons()
   const updateVehicle = useUpdateVehicle()
+  const saveLesson = useSaveLesson()
 
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState<FleetVehicleType | 'all'>('all')
   const [statusFilter, setStatusFilter] = useState<VehicleStatus | 'all'>('all')
+  const [inspectedId, setInspectedId] = useState<string | null>(null)
+  const [xrayTab, setXrayTab] = useState<XRayTab>('documents')
+  const [breakdownVehicle, setBreakdownVehicle] = useState<FleetVehicle | null>(
+    null
+  )
+  const [reassignMsg, setReassignMsg] = useState<string | null>(null)
+  const [isReassigning, setIsReassigning] = useState(false)
+
+  const todayIso = new Date().toISOString().split('T')[0]
+  const affectedTodayLessons = useMemo(() => {
+    if (!breakdownVehicle) return []
+    return lessons.filter(
+      (l) =>
+        l.vehicleId === breakdownVehicle.id &&
+        l.date === todayIso &&
+        l.status !== 'cancelled' &&
+        l.status !== 'completed'
+    )
+  }, [breakdownVehicle, lessons, todayIso])
+
+  const replacementVehicle = useMemo(() => {
+    if (!breakdownVehicle || !vehicles) return null
+    return (
+      vehicles.find(
+        (v) =>
+          v.id !== breakdownVehicle.id &&
+          v.vehicleType === breakdownVehicle.vehicleType &&
+          v.status === 'available'
+      ) ?? null
+    )
+  }, [breakdownVehicle, vehicles])
+
+  const handleTriggerBreakdown = (veh: FleetVehicle) => {
+    const nextStatus: VehicleStatus =
+      veh.status === 'under_maintenance' ? 'available' : 'under_maintenance'
+    updateVehicle.mutate({
+      vehicleId: veh.id,
+      patch: { status: nextStatus },
+    })
+    if (nextStatus === 'under_maintenance') {
+      setBreakdownVehicle(veh)
+    }
+  }
+
+  const handleReassignAffected = async () => {
+    if (!breakdownVehicle || !replacementVehicle) return
+    setIsReassigning(true)
+    try {
+      for (const les of affectedTodayLessons) {
+        await saveLesson.mutateAsync({
+          rescheduleId: les.id,
+          values: {
+            learnerId: les.learnerId,
+            instructorId: les.instructorId,
+            vehicleId: replacementVehicle.id,
+            courseId: les.courseId,
+            lessonType: les.lessonType,
+            date: les.date,
+            startTime: les.startTime,
+            durationMinutes: les.durationMinutes,
+            pickupLocation: les.pickupLocation,
+            notes: `${les.notes ?? ''} (Moved from ${breakdownVehicle.registrationNumber} breakdown)`.trim(),
+          },
+        })
+      }
+      setReassignMsg(
+        affectedTodayLessons.length > 0
+          ? `Moved ${affectedTodayLessons.length} lesson(s) to ${replacementVehicle.registrationNumber} and queued learner notifications.`
+          : `${breakdownVehicle.registrationNumber} marked out of service — no active lessons today were impacted.`
+      )
+      setBreakdownVehicle(null)
+    } finally {
+      setIsReassigning(false)
+    }
+  }
 
   const stats = useMemo(() => {
     if (!vehicles) return { cars: 0, scooters: 0, available: 0, maintenance: 0 }
@@ -73,6 +173,12 @@ export function VehiclesPage() {
     )
   }
 
+  const inspectedVehicle =
+    filtered.find((v) => v.id === inspectedId) ??
+    filtered[0] ??
+    vehicles[0] ??
+    null
+
   return (
     <div className="space-y-6">
       <div>
@@ -84,6 +190,12 @@ export function VehiclesPage() {
           maintenance schedules.
         </p>
       </div>
+
+      {reassignMsg && (
+        <div className="rounded-md border border-status-ready-border bg-status-ready-muted px-3.5 py-2 text-xs font-medium text-status-ready-foreground">
+          {reassignMsg}
+        </div>
+      )}
 
       {/* Fleet KPIs */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -116,6 +228,156 @@ export function VehiclesPage() {
           tone="warning"
         />
       </div>
+
+      {/* Camera-Guided Borderless 3D Vehicle X-Ray */}
+      {inspectedVehicle && (
+        <Card className="overflow-hidden py-5">
+          <div className="grid gap-6 px-5 lg:grid-cols-12">
+            <div className="flex flex-col justify-center lg:col-span-7">
+              <Suspense
+                fallback={<Skeleton className="h-[270px] w-full rounded-lg" />}
+              >
+                <VehicleXRay3D
+                  vehicleType={inspectedVehicle.vehicleType}
+                  status={mapVehicleStatusTo3D(inspectedVehicle.status)}
+                  activeTab={xrayTab}
+                  badgeTitle={
+                    xrayTab === 'documents'
+                      ? 'Insurance & PUC'
+                      : xrayTab === 'service'
+                        ? 'Service & Running Cost'
+                        : 'Traffic Fines Trace'
+                  }
+                  badgeDetail={
+                    xrayTab === 'documents'
+                      ? `Due ${inspectedVehicle.nextServiceDue}`
+                      : xrayTab === 'service'
+                        ? inspectedVehicle.vehicleType === 'car'
+                          ? '₹12,450 / quarter'
+                          : '₹3,120 / quarter'
+                        : `${inspectedVehicle.registrationNumber} · ${
+                            instructors.find(
+                              (i) =>
+                                i.id === inspectedVehicle.assignedInstructorId
+                            )?.name ?? 'Unassigned'
+                          }`
+                  }
+                />
+              </Suspense>
+            </div>
+
+            <div className="flex flex-col justify-between gap-4 lg:col-span-5">
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-semibold">
+                      {inspectedVehicle.model}
+                    </h3>
+                    <Badge variant="outline" className="font-mono text-[10px]">
+                      {inspectedVehicle.registrationNumber}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground capitalize">
+                    {inspectedVehicle.vehicleType} ·{' '}
+                    {inspectedVehicle.transmission} ·{' '}
+                    {inspectedVehicle.status.replace('_', ' ')}
+                  </p>
+                </div>
+
+                {/* 3 Camera-Guided Tabs */}
+                <div className="inline-flex w-full rounded-md border border-border bg-muted/40 p-0.5">
+                  {(
+                    [
+                      { id: 'documents', label: 'Documents' },
+                      { id: 'service', label: 'Service & Cost' },
+                      { id: 'fines', label: 'Traffic Fines' },
+                    ] as const
+                  ).map(({ id, label }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setXrayTab(id)}
+                      className={`flex-1 rounded px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                        xrayTab === id
+                          ? 'bg-card text-foreground shadow-xs'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="space-y-1.5 rounded-md border border-border bg-background p-3.5 text-xs">
+                  {xrayTab === 'documents' && (
+                    <>
+                      <p className="font-medium text-foreground">
+                        Windshield · Insurance &amp; PUC Expiry
+                      </p>
+                      <p className="text-muted-foreground tabular-nums">
+                        Next compliance check due:{' '}
+                        <strong>{inspectedVehicle.nextServiceDue}</strong>
+                      </p>
+                    </>
+                  )}
+                  {xrayTab === 'service' && (
+                    <>
+                      <p className="font-medium text-foreground">
+                        Hood &amp; Wheels · Service &amp; Cost
+                      </p>
+                      <p className="text-muted-foreground tabular-nums">
+                        Last service: {inspectedVehicle.lastServiceDate} · Est.{' '}
+                        {inspectedVehicle.vehicleType === 'car'
+                          ? '₹12,450'
+                          : '₹3,120'}{' '}
+                        / qtr
+                      </p>
+                      <p className="text-muted-foreground">
+                        {inspectedVehicle.maintenanceNotes ??
+                          'Engine healthy — no active breakdown alerts.'}
+                      </p>
+                    </>
+                  )}
+                  {xrayTab === 'fines' && (
+                    <>
+                      <p className="font-medium text-foreground">
+                        Number Plate · Driver / Learner Trace
+                      </p>
+                      <p className="text-muted-foreground">
+                        Assigned instructor:{' '}
+                        <strong>
+                          {instructors.find(
+                            (i) =>
+                              i.id === inspectedVehicle.assignedInstructorId
+                          )?.name ?? 'Unassigned'}
+                        </strong>
+                      </p>
+                      <p className="text-muted-foreground">
+                        Uses <span className="font-mono">trace_fine_driver()</span>{' '}
+                        to match challan timestamps to the active lesson.
+                      </p>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <Button
+                type="button"
+                variant={
+                  inspectedVehicle.status === 'under_maintenance'
+                    ? 'outline'
+                    : 'default'
+                }
+                onClick={() => handleTriggerBreakdown(inspectedVehicle)}
+              >
+                {inspectedVehicle.status === 'under_maintenance'
+                  ? 'Clear Breakdown Status'
+                  : 'Mark Breakdown & Reassign Lessons'}
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
 
       {/* Filters */}
       <Card className="py-4">
@@ -176,7 +438,15 @@ export function VehiclesPage() {
             </TableHeader>
             <TableBody>
               {filtered.map((veh) => (
-                <TableRow key={veh.id}>
+                <TableRow
+                  key={veh.id}
+                  onClick={() => setInspectedId(veh.id)}
+                  className={
+                    inspectedVehicle?.id === veh.id
+                      ? 'cursor-pointer bg-accent/50'
+                      : 'cursor-pointer'
+                  }
+                >
                   <TableCell>
                     <div className="space-y-0.5">
                       <p className="font-mono text-xs font-semibold">
@@ -268,6 +538,80 @@ export function VehiclesPage() {
           </Table>
         </Card>
       )}
+
+      {/* Breakdown Reassignment 2-Step Guided Dialog */}
+      <Dialog
+        open={Boolean(breakdownVehicle)}
+        onOpenChange={(open) => {
+          if (!open) setBreakdownVehicle(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="size-4 text-status-conflict-foreground" />
+              Vehicle Breakdown: {breakdownVehicle?.registrationNumber}
+            </DialogTitle>
+            <DialogDescription>
+              Step 1: Review impacted lessons today. Step 2: Move them to an
+              available replacement vehicle in one click.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 text-xs">
+            <div className="rounded-md border border-border bg-muted/40 p-3">
+              <p className="font-medium text-foreground">
+                Affected Today&apos;s Lessons ({affectedTodayLessons.length})
+              </p>
+              {affectedTodayLessons.length === 0 ? (
+                <p className="mt-1 text-muted-foreground">
+                  No active lessons today are assigned to this vehicle.
+                </p>
+              ) : (
+                <ul className="mt-2 space-y-1.5">
+                  {affectedTodayLessons.map((les) => (
+                    <li
+                      key={les.id}
+                      className="flex items-center justify-between rounded border border-border bg-card px-2.5 py-1.5"
+                    >
+                      <span className="font-medium">{les.learnerName}</span>
+                      <span className="text-muted-foreground tabular-nums">
+                        {les.startTime} · {les.instructorName}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="rounded-md border border-status-info-border bg-status-info-muted p-3 text-status-info-foreground">
+              <p className="font-medium">Replacement Vehicle</p>
+              <p className="mt-0.5">
+                {replacementVehicle
+                  ? `${replacementVehicle.registrationNumber} (${replacementVehicle.model})`
+                  : 'No matching spare vehicle currently marked available.'}
+              </p>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setBreakdownVehicle(null)}
+            >
+              Close
+            </Button>
+            <Button
+              disabled={isReassigning || !replacementVehicle}
+              onClick={() => void handleReassignAffected()}
+            >
+              {isReassigning
+                ? 'Moving Lessons...'
+                : 'Move Lessons to Available Car & Notify Learners'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

@@ -1,15 +1,19 @@
+import { lazy, Suspense, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
   Calendar,
   Car,
+  Check,
   CreditCard,
   FileCheck2,
   Mail,
   MapPin,
   Phone,
+  Share2,
   Star,
 } from 'lucide-react'
+import { WorkflowStepper } from '@/components/shared/WorkflowStepper'
 import {
   EmptyState,
   ErrorState,
@@ -30,7 +34,17 @@ import {
   LearnerStatusBadge,
   LicenceStatusBadge,
 } from '../components/StatusBadges'
-import { useLearnerDetail } from '../hooks/useOfficeQueries'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  useEnrollments,
+  useLearnerDetail,
+  useLicences,
+} from '../hooks/useOfficeQueries'
+import { buildLearnerProgress3DData } from '../utils/learnerProgressMapper'
+
+const LearnerProgress3D = lazy(
+  () => import('@/components/three/LearnerProgress3D')
+)
 
 function getInitials(name: string): string {
   return name
@@ -44,6 +58,20 @@ function getInitials(name: string): string {
 export function LearnerProfilePage() {
   const { learnerId = '' } = useParams<{ learnerId: string }>()
   const { data, isLoading, isError, refetch } = useLearnerDetail(learnerId)
+  const { data: enrollments = [] } = useEnrollments()
+  const { data: licences = [] } = useLicences()
+  const [copiedLink, setCopiedLink] = useState(false)
+
+  const handleShareLink = async (id: string) => {
+    const shareUrl = `${window.location.origin}/progress/${encodeURIComponent(id)}`
+    try {
+      await navigator.clipboard.writeText(shareUrl)
+    } catch {
+      // Clipboard may be unavailable in insecure contexts
+    }
+    setCopiedLink(true)
+    window.setTimeout(() => setCopiedLink(false), 2000)
+  }
 
   if (isLoading) {
     return <LoadingState rows={5} />
@@ -60,6 +88,9 @@ export function LearnerProfilePage() {
   }
 
   const { learner, lessons } = data
+  const activeEnrollment = enrollments.find((e) => e.learnerId === learner.id)
+  const matchedLicence = licences.find((l) => l.learnerId === learner.id)
+  const progress3DData = buildLearnerProgress3DData(learner, matchedLicence)
   const progressPct = Math.round(
     (learner.completedLessons / learner.totalLessons) * 100
   )
@@ -68,8 +99,22 @@ export function LearnerProfilePage() {
     learner.totalLessons - learner.completedLessons
   )
 
+  const currentStep: 1 | 2 | 3 | 4 | 5 | 6 =
+    learner.licenceStatus === 'permanent' ||
+    learner.licenceStatus === 'learners_permit'
+      ? 6
+      : learner.pendingAmount === 0 && activeEnrollment
+        ? 5
+        : lessons.length > 0
+          ? 4
+          : activeEnrollment
+            ? 3
+            : 2
+
   return (
     <div className="space-y-6">
+      <WorkflowStepper currentStep={currentStep} />
+
       {/* Breadcrumb Back */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button variant="ghost" size="sm" asChild>
@@ -78,11 +123,49 @@ export function LearnerProfilePage() {
             Back to Learners
           </Link>
         </Button>
-        {learner.sourceEnquiryId && (
-          <Badge variant="outline">
-            Converted from {learner.sourceEnquiryId}
-          </Badge>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {learner.sourceEnquiryId && (
+            <Badge variant="outline">
+              Converted from {learner.sourceEnquiryId}
+            </Badge>
+          )}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void handleShareLink(learner.id)}
+          >
+            {copiedLink ? (
+              <Check className="size-3.5 text-status-ready" />
+            ) : (
+              <Share2 className="size-3.5" />
+            )}
+            {copiedLink ? 'Link Copied' : 'Share Progress Link'}
+          </Button>
+          <Button size="sm" variant="outline" asChild>
+            <Link
+              to={
+                activeEnrollment
+                  ? `/office/schedule?enrollmentId=${encodeURIComponent(activeEnrollment.id)}`
+                  : `/office/enrollments?learnerId=${encodeURIComponent(learner.id)}`
+              }
+            >
+              <Calendar className="size-3.5" />
+              {activeEnrollment ? 'Schedule Lesson' : 'Create Enrollment'}
+            </Link>
+          </Button>
+          <Button size="sm" asChild>
+            <Link
+              to={
+                activeEnrollment
+                  ? `/office/payments?enrollmentId=${encodeURIComponent(activeEnrollment.id)}`
+                  : '/office/payments'
+              }
+            >
+              <CreditCard className="size-3.5" />
+              Record Payment
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {/* Learner Header Card */}
@@ -135,6 +218,25 @@ export function LearnerProfilePage() {
               </p>
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Unified Live 3D Learner Progress Scene */}
+      <Card className="py-5">
+        <CardHeader className="px-5 pb-2">
+          <CardTitle className="text-sm font-medium">
+            Live Progress Track · {learner.fullName}
+          </CardTitle>
+          <CardDescription className="text-xs">
+            Updates automatically from lessons, skill ratings &amp; RTO stage
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="px-5">
+          <Suspense
+            fallback={<Skeleton className="h-[265px] w-full rounded-lg" />}
+          >
+            <LearnerProgress3D progressData={progress3DData} />
+          </Suspense>
         </CardContent>
       </Card>
 
@@ -224,9 +326,11 @@ export function LearnerProfilePage() {
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 text-muted-foreground">
                 <CreditCard className="size-4" />
-                Emergency Contact
+                Guardian Phone
               </span>
-              <span>{learner.emergencyContact}</span>
+              <span className="tabular-nums">
+                {learner.guardianPhone ?? learner.emergencyContact}
+              </span>
             </div>
           </CardContent>
         </Card>

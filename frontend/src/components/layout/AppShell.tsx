@@ -1,14 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import {
-  Car,
-  ChevronDown,
-  Download,
-  Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
-  X,
-} from 'lucide-react'
+import { ChevronDown, Download, LogOut, Menu, X } from 'lucide-react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -20,10 +12,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Separator } from '@/components/ui/separator'
 import { OfflineStatusBadge } from '@/components/shared/OfflineStatusBadge'
 import { ROLE_NAVIGATION } from '@/config/navigation'
 import { useRole } from '@/context/RoleContext'
+import { USE_MOCKS } from '@/lib/api/client'
 import { useOfflineSync } from '@/lib/offline/use-offline-sync'
 import { cn } from '@/lib/utils'
 import { ROLE_CONFIG, type UserRole } from '@/types/roles'
@@ -34,11 +26,10 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export function AppShell() {
-  const { role, user, setRole } = useRole()
+  const { role, user, setRole, logout } = useRole()
   const location = useLocation()
   const syncState = useOfflineSync()
 
-  const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null)
@@ -67,67 +58,38 @@ export function AppShell() {
     setInstallPrompt(null)
   }
 
-  const sidebarContent = (
+  const sidebarInner = (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       {/* Brand */}
-      <div className="flex h-16 items-center justify-between px-4">
-        <div className="flex items-center gap-2.5 overflow-hidden">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground shadow-sm">
-            <Car className="size-5" />
-          </div>
-          {!collapsed && (
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold tracking-tight">
-                DriveFlow
-              </p>
-              <p className="truncate text-[11px] text-sidebar-foreground/65">
-                Driving School SaaS
-              </p>
-            </div>
-          )}
-        </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => setCollapsed((prev) => !prev)}
-          className="hidden size-8 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground lg:inline-flex"
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+      <div className="flex h-14 items-center justify-between border-b border-sidebar-border px-4">
+        <NavLink
+          to={ROLE_CONFIG[role].basePath}
+          className="flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground"
         >
-          {collapsed ? (
-            <PanelLeftOpen className="size-4" />
-          ) : (
-            <PanelLeftClose className="size-4" />
-          )}
-        </Button>
+          <span className="inline-flex size-6 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
+            F
+          </span>
+          <span>FirstGear</span>
+          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+            {ROLE_CONFIG[role].label}
+          </span>
+        </NavLink>
         <Button
           variant="ghost"
           size="icon"
           onClick={() => setMobileOpen(false)}
-          className="size-8 text-sidebar-foreground/70 hover:bg-sidebar-accent lg:hidden"
-          aria-label="Close navigation"
+          className="size-7 lg:hidden"
+          aria-label="Close sidebar"
         >
           <X className="size-4" />
         </Button>
       </div>
 
-      <Separator className="bg-sidebar-border" />
-
-      {/* Active Role Pill */}
-      {!collapsed && (
-        <div className="px-4 py-3">
-          <div className="rounded-lg bg-sidebar-accent/70 px-3 py-2">
-            <p className="text-[10px] font-semibold tracking-wider text-sidebar-foreground/60 uppercase">
-              Active Workspace
-            </p>
-            <p className="mt-0.5 text-sm font-semibold text-sidebar-foreground">
-              {ROLE_CONFIG[role].label} Portal
-            </p>
-          </div>
-        </div>
-      )}
-
       {/* Navigation Links */}
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2">
+      <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-3">
+        <p className="px-3 pb-1.5 text-[11px] font-medium text-muted-foreground">
+          {ROLE_CONFIG[role].label} Workspace
+        </p>
         {navItems.map((item) => {
           const Icon = item.icon
           return (
@@ -137,66 +99,52 @@ export function AppShell() {
               end={item.path === ROLE_CONFIG[role].basePath}
               className={({ isActive }) =>
                 cn(
-                  'group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+                  'flex items-center gap-2.5 rounded-r-md border-l-2 px-3 py-2 text-sm transition-colors',
                   isActive
-                    ? 'bg-sidebar-primary text-sidebar-primary-foreground shadow-xs'
-                    : 'text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
-                  collapsed && 'justify-center px-2'
+                    ? 'border-primary bg-muted font-medium text-foreground'
+                    : 'border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground'
                 )
               }
-              title={collapsed ? item.title : undefined}
             >
               <Icon className="size-4 shrink-0" />
-              {!collapsed && (
-                <>
-                  <span className="flex-1 truncate">{item.title}</span>
-                  {item.badge && (
-                    <Badge
-                      variant="secondary"
-                      className="bg-sidebar-accent text-[10px] text-sidebar-foreground"
-                    >
-                      {item.badge}
-                    </Badge>
-                  )}
-                </>
+              <span className="flex-1 truncate">{item.title}</span>
+              {item.badge && (
+                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums">
+                  {item.badge}
+                </span>
               )}
             </NavLink>
           )
         })}
       </nav>
 
-      {/* Bottom Install PWA & User Summary */}
-      <div className="border-t border-sidebar-border p-3 space-y-2">
-        {installPrompt && !collapsed && (
+      {/* Bottom Install & Workspace Info */}
+      <div className="space-y-2 border-t border-sidebar-border p-3">
+        {installPrompt && (
           <Button
-            variant="secondary"
+            variant="outline"
             size="sm"
             onClick={() => void handleInstallPwa()}
             className="w-full justify-start gap-2"
           >
-            <Download className="size-4" />
-            Install App (PWA)
+            <Download className="size-3.5" />
+            Install App
           </Button>
         )}
-        <div
-          className={cn(
-            'flex items-center gap-2.5 rounded-lg px-2 py-1.5',
-            collapsed && 'justify-center px-0'
-          )}
-        >
-          <Avatar className="size-8 border border-sidebar-border">
-            <AvatarFallback className="bg-sidebar-primary text-sidebar-primary-foreground">
+        <div className="flex items-center gap-2.5 px-1 py-0.5">
+          <Avatar className="size-7 border border-border">
+            <AvatarFallback className="bg-muted text-[11px] font-medium text-foreground">
               {user.avatarInitials}
             </AvatarFallback>
           </Avatar>
-          {!collapsed && (
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold">{user.name}</p>
-              <p className="truncate text-[11px] text-sidebar-foreground/65">
-                {user.subtitle}
-              </p>
-            </div>
-          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-medium text-foreground">
+              {user.name}
+            </p>
+            <p className="truncate text-[11px] text-muted-foreground">
+              {user.subtitle}
+            </p>
+          </div>
         </div>
       </div>
     </div>
@@ -204,102 +152,123 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* Desktop Sidebar */}
-      <aside
-        className={cn(
-          'hidden shrink-0 border-r border-sidebar-border transition-all duration-200 lg:block',
-          collapsed ? 'w-[72px]' : 'w-64'
-        )}
-      >
-        <div className="sticky top-0 h-screen">{sidebarContent}</div>
+      {/* Fixed Left Sidebar (Desktop) */}
+      <aside className="hidden w-60 shrink-0 border-r border-sidebar-border lg:block">
+        <div className="sticky top-0 h-screen">{sidebarInner}</div>
       </aside>
 
-      {/* Mobile Drawer Overlay */}
+      {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            className="fixed inset-0 bg-foreground/25 backdrop-blur-xs"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 h-full w-72 max-w-[85vw] shadow-xl">
-            {sidebarContent}
+          <aside className="relative z-10 h-full w-60 border-r border-sidebar-border shadow-md">
+            {sidebarInner}
           </aside>
         </div>
       )}
 
-      {/* Main Content Area */}
+      {/* Content Column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Header */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b bg-card/95 px-4 backdrop-blur-xs sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
+        {/* Slim 56px Top Utility Bar */}
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-border bg-card/95 px-4 backdrop-blur-xs sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
             <Button
-              variant="outline"
+              variant="ghost"
               size="icon"
-              className="lg:hidden"
+              className="size-8 lg:hidden"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation"
             >
               <Menu className="size-4" />
             </Button>
-            <div className="min-w-0">
-              <h1 className="truncate text-base font-semibold sm:text-lg">
-                {activeNav?.title ?? 'Dashboard'}
+            <nav
+              aria-label="Breadcrumb"
+              className="flex min-w-0 items-center gap-2 text-sm"
+            >
+              <span className="hidden text-muted-foreground sm:inline">
+                {ROLE_CONFIG[role].label}
+              </span>
+              <span className="hidden text-muted-foreground/50 sm:inline">
+                /
+              </span>
+              <h1 className="truncate font-semibold tracking-tight text-foreground">
+                {activeNav?.title ?? 'Overview'}
               </h1>
-              <p className="hidden truncate text-xs text-muted-foreground sm:block">
-                {activeNav?.description}
-              </p>
-            </div>
+            </nav>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-2">
             <OfflineStatusBadge syncState={syncState} />
 
-            {/* Role Switcher Dropdown */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="gap-1.5">
-                  <span className="hidden text-muted-foreground sm:inline">
-                    Role:
-                  </span>
-                  <span className="font-semibold">
-                    {ROLE_CONFIG[role].label}
+                <button
+                  type="button"
+                  className="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-card px-2 text-xs font-medium text-foreground transition-colors hover:bg-muted/60"
+                  aria-label="Account menu"
+                >
+                  <Avatar className="size-5">
+                    <AvatarFallback className="bg-primary text-[9px] font-semibold text-primary-foreground">
+                      {user.avatarInitials}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="hidden max-w-[100px] truncate sm:inline">
+                    {user.name.split(' ')[0]}
                   </span>
                   <ChevronDown className="size-3.5 text-muted-foreground" />
-                </Button>
+                </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
-                <DropdownMenuLabel>Switch Application Role</DropdownMenuLabel>
+                <DropdownMenuLabel className="space-y-0.5">
+                  <p className="text-sm font-medium">{user.name}</p>
+                  <p className="text-xs font-normal text-muted-foreground">
+                    {user.email}
+                  </p>
+                </DropdownMenuLabel>
+
+                {USE_MOCKS && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel className="text-[11px] font-medium text-muted-foreground">
+                      Switch Demo Workspace
+                    </DropdownMenuLabel>
+                    {(Object.keys(ROLE_CONFIG) as UserRole[]).map((roleKey) => {
+                      const meta = ROLE_CONFIG[roleKey]
+                      return (
+                        <DropdownMenuItem
+                          key={roleKey}
+                          onClick={() => setRole(roleKey)}
+                          className="flex items-center justify-between py-1.5"
+                        >
+                          <span className="text-sm">{meta.label}</span>
+                          {role === roleKey && (
+                            <Badge variant="secondary">Active</Badge>
+                          )}
+                        </DropdownMenuItem>
+                      )
+                    })}
+                  </>
+                )}
+
                 <DropdownMenuSeparator />
-                {(Object.keys(ROLE_CONFIG) as UserRole[]).map((roleKey) => {
-                  const meta = ROLE_CONFIG[roleKey]
-                  return (
-                    <DropdownMenuItem
-                      key={roleKey}
-                      onClick={() => setRole(roleKey)}
-                      className="flex flex-col items-start gap-0.5 py-2"
-                    >
-                      <div className="flex w-full items-center justify-between">
-                        <span className="font-medium">{meta.label}</span>
-                        {role === roleKey && (
-                          <Badge variant="default" className="text-[10px]">
-                            Active
-                          </Badge>
-                        )}
-                      </div>
-                      <span className="text-xs text-muted-foreground">
-                        {meta.description}
-                      </span>
-                    </DropdownMenuItem>
-                  )
-                })}
+                <DropdownMenuItem
+                  onClick={logout}
+                  className="gap-2 text-status-conflict-foreground focus:text-status-conflict-foreground"
+                >
+                  <LogOut className="size-3.5" />
+                  Sign out
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
         </header>
 
-        {/* Page Content */}
-        <main className="flex-1 p-4 sm:p-6">
-          <div className="mx-auto max-w-7xl">
+        {/* Main Workspace Canvas */}
+        <main className="flex-1 px-4 py-6 sm:px-6">
+          <div className="mx-auto w-full max-w-[1440px]">
             <Outlet />
           </div>
         </main>
@@ -307,4 +276,3 @@ export function AppShell() {
     </div>
   )
 }
-

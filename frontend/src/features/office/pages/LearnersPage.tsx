@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowRight, Plus, Search } from 'lucide-react'
 import {
   EmptyState,
@@ -25,8 +25,8 @@ import {
   LearnerStatusBadge,
   LicenceStatusBadge,
 } from '../components/StatusBadges'
-import { useLearners } from '../hooks/useOfficeQueries'
-import type { LearnerStatus, VehiclePreference } from '../types'
+import { useEnquiries, useLearners } from '../hooks/useOfficeQueries'
+import type { Enquiry, LearnerStatus, VehiclePreference } from '../types'
 
 function getInitials(name: string): string {
   return name
@@ -39,12 +39,38 @@ function getInitials(name: string): string {
 
 export function LearnersPage() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { data: learners, isLoading, isError, refetch } = useLearners()
+  const { data: enquiries = [] } = useEnquiries()
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<LearnerStatus | 'all'>('all')
   const [vehicleFilter, setVehicleFilter] = useState<VehiclePreference | 'all'>('all')
   const [addOpen, setAddOpen] = useState(false)
+  const [sourceEnquiry, setSourceEnquiry] = useState<Enquiry | null>(null)
+
+  const fromLeadId = searchParams.get('fromLead')
+
+  useEffect(() => {
+    if (!fromLeadId || enquiries.length === 0) return
+    const matched = enquiries.find((e) => e.id === fromLeadId)
+    if (matched) {
+      setSourceEnquiry(matched)
+      setAddOpen(true)
+    }
+  }, [fromLeadId, enquiries])
+
+  const handleDialogOpenChange = (open: boolean) => {
+    setAddOpen(open)
+    if (!open) {
+      setSourceEnquiry(null)
+      if (fromLeadId) {
+        const next = new URLSearchParams(searchParams)
+        next.delete('fromLead')
+        setSearchParams(next, { replace: true })
+      }
+    }
+  }
 
   const filtered = useMemo(() => {
     if (!learners) return []
@@ -256,8 +282,11 @@ export function LearnersPage() {
 
       <LearnerFormDialog
         open={addOpen}
-        onOpenChange={setAddOpen}
-        onConverted={(created) => navigate(`/office/learners/${created.id}`)}
+        onOpenChange={handleDialogOpenChange}
+        sourceEnquiry={sourceEnquiry}
+        onConverted={(created) =>
+          navigate(`/office/enrollments?learnerId=${encodeURIComponent(created.id)}`)
+        }
       />
     </div>
   )

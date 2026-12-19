@@ -20,7 +20,6 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { EnquiryFormDialog } from '../components/EnquiryFormDialog'
-import { LearnerFormDialog } from '../components/LearnerFormDialog'
 import {
   EnquirySourceBadge,
   EnquiryStatusBadge,
@@ -30,7 +29,7 @@ import {
   useEnquiries,
   useUpdateEnquiryStatus,
 } from '../hooks/useOfficeQueries'
-import type { Enquiry, EnquirySource, EnquiryStatus, VehiclePreference } from '../types'
+import type { EnquirySource, EnquiryStatus, VehiclePreference } from '../types'
 
 export function EnquiriesPage() {
   const navigate = useNavigate()
@@ -43,7 +42,6 @@ export function EnquiriesPage() {
   const [vehicleFilter, setVehicleFilter] = useState<VehiclePreference | 'all'>('all')
 
   const [addOpen, setAddOpen] = useState(false)
-  const [convertTarget, setConvertTarget] = useState<Enquiry | null>(null)
 
   const filtered = useMemo(() => {
     if (!enquiries) return []
@@ -170,10 +168,11 @@ export function EnquiriesPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Learner</TableHead>
-                <TableHead>Vehicle &amp; Licence</TableHead>
-                <TableHead>Pickup &amp; Course</TableHead>
+                <TableHead>Name &amp; Phone</TableHead>
+                <TableHead>Vehicle &amp; Has LL?</TableHead>
+                <TableHead>Time &amp; Pick-up Area</TableHead>
                 <TableHead>Source</TableHead>
+                <TableHead>Trial?</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Action</TableHead>
               </TableRow>
@@ -184,20 +183,17 @@ export function EnquiriesPage() {
                   <TableCell>
                     <div className="space-y-0.5">
                       <p className="font-medium">{enq.learnerName}</p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-xs text-muted-foreground tabular-nums">
                         {enq.phone}
                       </p>
-                      {enq.email && (
-                        <p className="text-xs text-muted-foreground">
-                          {enq.email}
-                        </p>
-                      )}
                     </div>
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-col gap-1.5">
                       <Badge variant="outline" className="capitalize">
-                        {enq.preferredVehicle}
+                        {enq.preferredVehicle === 'two-wheeler'
+                          ? 'Scooter'
+                          : 'Car'}
                       </Badge>
                       <LicenceStatusBadge status={enq.licenceStatus} />
                     </div>
@@ -205,15 +201,28 @@ export function EnquiriesPage() {
                   <TableCell>
                     <div className="space-y-0.5 text-xs">
                       <p className="font-medium text-foreground">
-                        {enq.courseInterest}
+                        {enq.preferredPickupTime}
                       </p>
                       <p className="text-muted-foreground">
-                        {enq.preferredPickupLocation} · {enq.preferredPickupTime}
+                        {enq.preferredPickupLocation}
                       </p>
                     </div>
                   </TableCell>
                   <TableCell>
                     <EnquirySourceBadge source={enq.source} />
+                  </TableCell>
+                  <TableCell>
+                    <Badge
+                      variant={
+                        enq.trialRequested || enq.status === 'trial'
+                          ? 'success'
+                          : 'secondary'
+                      }
+                    >
+                      {enq.trialRequested || enq.status === 'trial'
+                        ? 'Yes'
+                        : 'No'}
+                    </Badge>
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
@@ -251,9 +260,11 @@ export function EnquiriesPage() {
                         size="sm"
                         variant="outline"
                         disabled={enq.status === 'lost'}
-                        onClick={() => setConvertTarget(enq)}
+                        onClick={() =>
+                          navigate(`/office/learners?fromLead=${encodeURIComponent(enq.id)}`)
+                        }
                       >
-                        Convert to Enrolment
+                        Convert to Learner
                       </Button>
                     )}
                   </TableCell>
@@ -265,17 +276,6 @@ export function EnquiriesPage() {
       )}
 
       <EnquiryFormDialog open={addOpen} onOpenChange={setAddOpen} />
-
-      <LearnerFormDialog
-        open={Boolean(convertTarget)}
-        onOpenChange={(open) => {
-          if (!open) setConvertTarget(null)
-        }}
-        sourceEnquiry={convertTarget}
-        onConverted={(learner) => {
-          navigate(`/office/learners/${learner.id}`)
-        }}
-      />
     </div>
   )
 }

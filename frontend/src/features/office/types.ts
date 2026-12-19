@@ -30,6 +30,8 @@ export interface Enquiry {
   courseInterest: string
   source: EnquirySource
   status: EnquiryStatus
+  hasLL?: boolean
+  trialRequested?: boolean
   notes?: string
   createdAt: string
   convertedLearnerId?: string
@@ -48,6 +50,7 @@ export interface Learner {
   dateOfBirth: string
   address: string
   emergencyContact: string
+  guardianPhone?: string
   vehiclePreference: VehiclePreference
   licenceStatus: LearnerLicenceStatus
   licenceNumber?: string

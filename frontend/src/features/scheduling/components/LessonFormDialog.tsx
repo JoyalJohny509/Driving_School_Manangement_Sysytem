@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertTriangle, ShieldAlert } from 'lucide-react'
 import { useForm } from 'react-hook-form'
+import { WorkflowStepper } from '@/components/shared/WorkflowStepper'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -16,7 +17,9 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { ENROLLMENT_COURSES } from '@/features/office/enrollmentSchemas'
+import type { Enrollment } from '@/features/office/enrollmentTypes'
 import { useLearners } from '@/features/office/hooks/useOfficeQueries'
+import { ApiError } from '@/lib/api/client'
 import {
   useInstructors,
   useSaveLesson,
@@ -31,6 +34,7 @@ interface LessonFormDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   rescheduleLesson?: ScheduledLesson | null
+  defaultEnrollment?: Enrollment | null
   defaultDate?: string
 }
 
@@ -38,7 +42,8 @@ export function LessonFormDialog({
   open,
   onOpenChange,
   rescheduleLesson,
-  defaultDate = '2026-12-19',
+  defaultEnrollment,
+  defaultDate = new Date().toISOString().split('T')[0],
 }: LessonFormDialogProps) {
   const { data: learners = [] } = useLearners()
   const { data: instructors = [] } = useInstructors()
@@ -84,6 +89,27 @@ export function LessonFormDialog({
         pickupLocation: rescheduleLesson.pickupLocation,
         notes: rescheduleLesson.notes ?? '',
       })
+    } else if (defaultEnrollment) {
+      const targetType: LessonType =
+        defaultEnrollment.vehicleType === 'two-wheeler' ? 'scooter' : 'car'
+      const firstActiveInst = instructors.find((i) => i.status === 'active')
+      const matchingVeh =
+        vehicles.find(
+          (v) =>
+            v.vehicleType === targetType && v.status !== 'under_maintenance'
+        ) ?? vehicles.find((v) => v.status !== 'under_maintenance')
+      reset({
+        learnerId: defaultEnrollment.learnerId,
+        instructorId: firstActiveInst?.id ?? '',
+        vehicleId: matchingVeh?.id ?? '',
+        courseId: defaultEnrollment.courseId,
+        lessonType: targetType,
+        date: defaultDate,
+        startTime: '09:00',
+        durationMinutes: targetType === 'scooter' ? 30 : 45,
+        pickupLocation: defaultEnrollment.pickupLocation,
+        notes: '',
+      })
     } else {
       const firstActiveInst = instructors.find((i) => i.status === 'active')
       const firstAvailVeh =
@@ -102,7 +128,7 @@ export function LessonFormDialog({
         notes: '',
       })
     }
-  }, [open, rescheduleLesson, defaultDate, instructors, vehicles, learners, reset])
+  }, [open, rescheduleLesson, defaultEnrollment, defaultDate, instructors, vehicles, learners, reset])
 
   const selectedLearnerId = watch('learnerId')
   const selectedLessonType = watch('lessonType')
@@ -126,6 +152,8 @@ export function LessonFormDialog({
       setValue('durationMinutes', 45)
     } else if (nextType === 'scooter') {
       setValue('durationMinutes', 30)
+    } else {
+      setValue('durationMinutes', 60)
     }
   }
 
@@ -189,6 +217,8 @@ export function LessonFormDialog({
             refresher lessons are configurable.
           </DialogDescription>
         </DialogHeader>
+
+        <WorkflowStepper currentStep={4} />
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -260,12 +290,18 @@ export function LessonFormDialog({
                 {...register('vehicleId')}
               >
                 <option value="">-- Select Vehicle --</option>
-                {vehicles.map((veh) => (
-                  <option key={veh.id} value={veh.id}>
-                    {veh.registrationNumber} — {veh.model} (
-                    {veh.status.replace('_', ' ')})
-                  </option>
-                ))}
+                {vehicles
+                  .filter((veh) =>
+                    selectedLessonType === 'refresher'
+                      ? true
+                      : veh.vehicleType === selectedLessonType
+                  )
+                  .map((veh) => (
+                    <option key={veh.id} value={veh.id}>
+                      {veh.registrationNumber} — {veh.model} (
+                      {veh.status.replace('_', ' ')})
+                    </option>
+                  ))}
               </Select>
               {errors.vehicleId && (
                 <p className="text-xs text-destructive">
@@ -312,16 +348,12 @@ export function LessonFormDialog({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="sch-duration">Duration (min) *</Label>
+              <Label htmlFor="sch-duration">Auto Duration</Label>
               <Input
                 id="sch-duration"
-                type="number"
-                readOnly={selectedLessonType !== 'refresher'}
-                className={
-                  selectedLessonType !== 'refresher' ? 'bg-muted/50' : ''
-                }
-                aria-invalid={Boolean(errors.durationMinutes)}
-                {...register('durationMinutes', { valueAsNumber: true })}
+                readOnly
+                value={`${selectedDuration} min`}
+                className="bg-muted/50 tabular-nums"
               />
             </div>
           </div>
@@ -350,12 +382,14 @@ export function LessonFormDialog({
             />
           </div>
 
-          {/* Conflict Prevention Alerts */}
+          {/* Conflict Prevention Alerts with 1-Click Fix */}
           {conflicts.hasConflict && (
-            <div className="space-y-1.5 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+            <div className="space-y-2 rounded-lg border border-status-conflict-border bg-status-conflict-muted p-3 text-xs text-status-conflict-foreground">
               <div className="flex items-center gap-1.5 font-semibold">
                 <AlertTriangle className="size-4" />
-                Scheduling Conflict Detected
+                {vehicles.find((v) => v.id === selectedVehicleId)
+                  ?.registrationNumber ?? 'Selected vehicle'}{' '}
+                or instructor is already booked for {selectedStartTime}
               </div>
               {conflicts.availabilityConflict && (
                 <p>• {conflicts.availabilityConflict}</p>
@@ -364,6 +398,78 @@ export function LessonFormDialog({
                 <p>• {conflicts.instructorConflict}</p>
               )}
               {conflicts.vehicleConflict && <p>• {conflicts.vehicleConflict}</p>}
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="bg-card text-foreground"
+                  onClick={() => {
+                    const alt = vehicles.find((v) => {
+                      if (v.id === selectedVehicleId) return false
+                      if (v.status === 'under_maintenance') return false
+                      if (
+                        selectedLessonType !== 'refresher' &&
+                        v.vehicleType !== selectedLessonType
+                      ) {
+                        return false
+                      }
+                      const test = detectSchedulingConflicts(
+                        {
+                          date: selectedDate,
+                          startTime: selectedStartTime,
+                          durationMinutes: selectedDuration,
+                          instructorId: selectedInstructorId,
+                          vehicleId: v.id,
+                          ignoreLessonId: rescheduleLesson?.id,
+                        },
+                        lessons,
+                        instructors,
+                        vehicles
+                      )
+                      return !test.vehicleConflict
+                    })
+                    if (alt) setValue('vehicleId', alt.id)
+                  }}
+                >
+                  Pick Next Available Vehicle
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="bg-card text-foreground"
+                  onClick={() => {
+                    const [h, m] = selectedStartTime.split(':').map(Number)
+                    for (let step = 1; step <= 8; step++) {
+                      const mins = (h || 9) * 60 + (m || 0) + step * 45
+                      if (mins > 19 * 60 + 15) break
+                      const hh = String(Math.floor(mins / 60)).padStart(2, '0')
+                      const mm = String(mins % 60).padStart(2, '0')
+                      const cand = `${hh}:${mm}`
+                      const test = detectSchedulingConflicts(
+                        {
+                          date: selectedDate,
+                          startTime: cand,
+                          durationMinutes: selectedDuration,
+                          instructorId: selectedInstructorId,
+                          vehicleId: selectedVehicleId,
+                          ignoreLessonId: rescheduleLesson?.id,
+                        },
+                        lessons,
+                        instructors,
+                        vehicles
+                      )
+                      if (!test.hasConflict) {
+                        setValue('startTime', cand)
+                        break
+                      }
+                    }
+                  }}
+                >
+                  Pick Next Available Slot
+                </Button>
+              </div>
             </div>
           )}
 
@@ -374,11 +480,13 @@ export function LessonFormDialog({
           </p>
 
           {saveLesson.isError && (
-            <p className="text-xs text-destructive">
-              {saveLesson.error instanceof Error
-                ? saveLesson.error.message
-                : 'Failed to save lesson.'}
-            </p>
+            <div className="rounded-lg border border-status-conflict/30 bg-status-conflict-muted p-3 text-xs text-status-conflict-foreground">
+              {saveLesson.error instanceof ApiError
+                ? `${saveLesson.error.code === 'SLOT_TAKEN' ? 'Slot already booked (409 SLOT_TAKEN): ' : `${saveLesson.error.code}: `}${saveLesson.error.message}`
+                : saveLesson.error instanceof Error
+                  ? saveLesson.error.message
+                  : 'Failed to save lesson.'}
+            </div>
           )}
 
           <DialogFooter>
