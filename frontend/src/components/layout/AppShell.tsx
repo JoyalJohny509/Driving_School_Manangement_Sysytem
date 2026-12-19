@@ -206,18 +206,6 @@ export function AppShell() {
               </p>
             </div>
           )}
-          {!collapsed && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={logout}
-              className="size-7 shrink-0 text-[#5A606A] hover:bg-[#D32F2F]/10 hover:text-[#D32F2F]"
-              aria-label="Sign out"
-              title="Sign out"
-            >
-              <LogOut className="size-3.5" />
-            </Button>
-          )}
         </div>
       </div>
     </div>
