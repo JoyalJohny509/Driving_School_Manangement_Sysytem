@@ -4,6 +4,7 @@ import {
   Car,
   ChevronDown,
   Download,
+  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -34,7 +35,7 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export function AppShell() {
-  const { role, user, setRole } = useRole()
+  const { role, user, setRole, logout } = useRole()
   const location = useLocation()
   const syncState = useOfflineSync()
 
@@ -45,7 +46,13 @@ export function AppShell() {
 
   const navItems = ROLE_NAVIGATION[role]
   const activeNav =
-    navItems.find((item) => item.path === location.pathname) ?? navItems[0]
+    navItems.find((item) => item.path === location.pathname) ??
+    navItems.find(
+      (item) =>
+        item.path !== ROLE_CONFIG[role].basePath &&
+        location.pathname.startsWith(`${item.path}/`)
+    ) ??
+    navItems[0]
 
   useEffect(() => {
     setMobileOpen(false)
@@ -196,6 +203,18 @@ export function AppShell() {
                 {user.subtitle}
               </p>
             </div>
+          )}
+          {!collapsed && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={logout}
+              className="size-7 shrink-0 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <LogOut className="size-3.5" />
+            </Button>
           )}
         </div>
       </div>
