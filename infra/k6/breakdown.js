@@ -32,8 +32,8 @@ export const options = {
 };
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8000';
-const SLOTS_PATH = __ENV.SLOTS_PATH || '/api/v1/lessons/free-slots?date=2026-12-21&vehicle_kind=car';
-const BREAKDOWN_PATH = __ENV.BREAKDOWN_PATH || `/api/v1/vehicles/${__ENV.VEHICLE_ID || 'REPLACE_VEHICLE_UUID'}/breakdown`;
+const SLOTS_PATH = __ENV.SLOTS_PATH || '/api/v1/office/lessons/free-slots?date=2026-12-21&vehicle_kind=car';
+const BREAKDOWN_PATH = __ENV.BREAKDOWN_PATH || `/api/v1/office/vehicles/${__ENV.VEHICLE_ID || 'REPLACE_VEHICLE_UUID'}/breakdown`;
 
 function authHeaders() {
   const headers = { 'Content-Type': 'application/json' };

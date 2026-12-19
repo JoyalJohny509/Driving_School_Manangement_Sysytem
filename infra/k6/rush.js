@@ -33,7 +33,7 @@ export const options = {
 };
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8000';
-const BOOK_PATH = __ENV.BOOK_PATH || '/api/v1/lessons';
+const BOOK_PATH = __ENV.BOOK_PATH || '/api/v1/office/lessons';
 
 export default function () {
   const headers = { 'Content-Type': 'application/json' };
