@@ -19,6 +19,10 @@ interface LoginResponse {
     name?: string
     email: string
     role: UserRole
+    instructor_id?: string | null
+    learner_id?: string | null
+    shift_start?: string | null
+    shift_end?: string | null
   }
 }
 
@@ -139,6 +143,10 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       role: nextRole,
       avatarInitials: getInitials(displayName),
       subtitle: ROLE_CONFIG[nextRole].label,
+      instructorId: res.user.instructor_id ?? null,
+      learnerId: res.user.learner_id ?? null,
+      shiftStart: res.user.shift_start ?? null,
+      shiftEnd: res.user.shift_end ?? null,
     }
     applySession(nextRole, nextUser, res.access_token)
     navigate(ROLE_CONFIG[nextRole].basePath, { replace: true })

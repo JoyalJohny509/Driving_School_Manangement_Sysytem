@@ -1,4 +1,15 @@
 import { apiRequest, USE_MOCKS } from '@/lib/api/client'
+import {
+  mapBackendEnrollment,
+  mapBackendLearner,
+  mapBackendLicence,
+  mapLeadToEnquiry,
+  type BackendEnrollment,
+  type BackendLead,
+  type BackendLearner,
+  type BackendLicenceTracking,
+  type BackendListResponse,
+} from '@/lib/api/liveMappers'
 import { INITIAL_ENROLLMENTS } from '../data/mockEnrollmentsData'
 import { INITIAL_LICENCES } from '../data/mockLicencesData'
 import {
@@ -41,7 +52,24 @@ const delay = (ms = 120) => new Promise((resolve) => setTimeout(resolve, ms))
 export const officeApi = {
   async getDashboardSummary(): Promise<OfficeDashboardSummary> {
     if (!USE_MOCKS) {
-      return apiRequest<OfficeDashboardSummary>('/office/dashboard')
+      const dash = await apiRequest<{
+        people: { total_learners: number; active_enrollments: number; total_leads: number }
+        lessons_today: { total: number; upcoming: number; completed: number }
+        fleet: { total_vehicles: number; available_vehicles: number }
+        billing: { pending_amount: number; pending_count: number }
+      }>('/dashboard')
+      return {
+        totalLearners: dash.people.total_learners,
+        activeLearners: dash.people.active_enrollments,
+        newEnquiries: dash.people.total_leads,
+        todaysScheduledLessons: dash.lessons_today.upcoming,
+        pendingPaymentsAmount: dash.billing.pending_amount,
+        pendingPaymentsCount: dash.billing.pending_count,
+        availableVehicles: dash.fleet.available_vehicles,
+        totalVehicles: dash.fleet.total_vehicles,
+        recentEnquiries: [],
+        upcomingLessons: [],
+      }
     }
     await delay()
 
@@ -76,7 +104,8 @@ export const officeApi = {
 
   async getEnquiries(): Promise<Enquiry[]> {
     if (!USE_MOCKS) {
-      return apiRequest<Enquiry[]>('/office/enquiries')
+      const res = await apiRequest<BackendListResponse<BackendLead>>('/leads?limit=100')
+      return res.items.map(mapLeadToEnquiry)
     }
     await delay()
     return [...enquiriesStore]
@@ -84,10 +113,28 @@ export const officeApi = {
 
   async createEnquiry(values: EnquiryFormValues): Promise<Enquiry> {
     if (!USE_MOCKS) {
-      return apiRequest<Enquiry>('/office/enquiries', {
+      const digits = values.phone.replace(/\D/g, '')
+      const phone10 = digits.length >= 10 ? digits.slice(-10) : digits
+      const source =
+        values.source === 'walk-in'
+          ? 'walk_in'
+          : values.source === 'phone'
+            ? 'call'
+            : 'whatsapp'
+      const created = await apiRequest<BackendLead>('/leads', {
         method: 'POST',
-        body: values,
+        body: {
+          full_name: values.learnerName.trim(),
+          phone: phone10,
+          source,
+          vehicle_wanted:
+            values.preferredVehicle === 'two-wheeler' ? 'scooter' : 'car',
+          has_ll: values.licenceStatus === 'learners_permit',
+          pickup_address: values.preferredPickupLocation.trim() || null,
+          notes: values.notes?.trim() || null,
+        },
       })
+      return mapLeadToEnquiry(created)
     }
     await delay()
     const nextNumber = 1043 + enquiriesStore.length
@@ -118,10 +165,19 @@ export const officeApi = {
     status: EnquiryStatus
   ): Promise<Enquiry> {
     if (!USE_MOCKS) {
-      return apiRequest<Enquiry>(`/office/enquiries/${enquiryId}`, {
+      const stage =
+        status === 'trial'
+          ? 'trial_booked'
+          : status === 'converted'
+            ? 'converted'
+            : status === 'lost'
+              ? 'lost'
+              : 'new'
+      const updated = await apiRequest<BackendLead>(`/leads/${enquiryId}`, {
         method: 'PATCH',
-        body: { status },
+        body: { stage },
       })
+      return mapLeadToEnquiry(updated)
     }
     await delay(80)
     const idx = enquiriesStore.findIndex((e) => e.id === enquiryId)
@@ -137,7 +193,8 @@ export const officeApi = {
 
   async getLearners(): Promise<Learner[]> {
     if (!USE_MOCKS) {
-      return apiRequest<Learner[]>('/office/learners')
+      const res = await apiRequest<BackendListResponse<BackendLearner>>('/learners?limit=100')
+      return res.items.map(mapBackendLearner)
     }
     await delay()
     return [...learnersStore]
@@ -232,13 +289,34 @@ export const officeApi = {
     sourceEnquiryId?: string
   ): Promise<Learner> {
     if (!USE_MOCKS) {
-      return apiRequest<Learner>('/office/learners', {
-        method: 'POST',
-        body: {
-          ...values,
-          source_enquiry_id: sourceEnquiryId,
-        },
-      })
+      if (sourceEnquiryId) {
+        const coursesRes = await apiRequest<
+          BackendListResponse<{ id: string; vehicle_kind: 'car' | 'scooter' }>
+        >('/courses')
+        const targetKind =
+          values.vehiclePreference === 'two-wheeler' ? 'scooter' : 'car'
+        const matchedCourse =
+          coursesRes.items.find((c) => c.vehicle_kind === targetKind) ??
+          coursesRes.items[0]
+        if (!matchedCourse) {
+          throw new Error('No active course found to convert this lead.')
+        }
+        const converted = await apiRequest<{ learner: BackendLearner }>(
+          `/leads/${sourceEnquiryId}/convert`,
+          {
+            method: 'POST',
+            body: {
+              course_id: matchedCourse.id,
+              dob: values.dateOfBirth || null,
+              gender: values.needsWomanInstructor ? 'female' : null,
+            },
+          }
+        )
+        return mapBackendLearner(converted.learner)
+      }
+      throw new Error(
+        'Direct learner creation is not yet exposed by FastAPI. Create a lead first and use Convert to Learner.'
+      )
     }
     await delay()
     const nextNum = 2001 + learnersStore.length
@@ -290,7 +368,10 @@ export const officeApi = {
 
   async getEnrollments(): Promise<Enrollment[]> {
     if (!USE_MOCKS) {
-      return apiRequest<Enrollment[]>('/office/enrollments')
+      const res = await apiRequest<BackendListResponse<BackendEnrollment>>(
+        '/enrollments'
+      )
+      return res.items.map(mapBackendEnrollment)
     }
     await delay()
     return [...enrollmentsStore]
@@ -404,7 +485,10 @@ export const officeApi = {
 
   async getLicences(): Promise<LicenceRecord[]> {
     if (!USE_MOCKS) {
-      return apiRequest<LicenceRecord[]>('/office/licences')
+      const res = await apiRequest<BackendListResponse<BackendLicenceTracking>>(
+        '/licence-tracking'
+      )
+      return res.items.map(mapBackendLicence)
     }
     await delay()
     return [...licencesStore]

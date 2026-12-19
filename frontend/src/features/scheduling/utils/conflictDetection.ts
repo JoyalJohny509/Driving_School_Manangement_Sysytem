@@ -105,7 +105,7 @@ export function detectSchedulingConflicts(
   const sameDayLessons = lessons.filter(
     (l) =>
       l.date === input.date &&
-      l.status !== 'cancelled' &&
+      (l.status === 'scheduled' || l.status === 'in_progress') &&
       l.id !== input.ignoreLessonId
   )
 

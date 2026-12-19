@@ -55,6 +55,10 @@ export default defineConfig({
               },
             },
           },
+          {
+            urlPattern: /\/api\//,
+            handler: 'NetworkOnly',
+          },
         ],
       },
       devOptions: {

@@ -32,7 +32,7 @@ def _validate_ist_window(start_ist: datetime, end_ist: datetime) -> None:
         raise AppError(
             "OUTSIDE_OPERATING_HOURS",
             "Lessons must be scheduled between 06:00 and 20:00 IST",
-            status_code=400,
+            status_code=422,
         )
 
 
@@ -40,23 +40,29 @@ def _handle_slot_integrity_error(err: IntegrityError) -> None:
     msg = str(err.orig)
     if "no_instructor_overlap" in msg:
         raise AppError(
-            "INSTRUCTOR_CONFLICT",
-            "Instructor is already booked for this time slot",
+            "SLOT_TAKEN",
+            "Instructor is already booked for this time slot (no_instructor_overlap)",
             status_code=409,
         )
     if "no_vehicle_overlap" in msg:
         raise AppError(
-            "VEHICLE_CONFLICT",
-            "Vehicle is already booked for this time slot",
+            "SLOT_TAKEN",
+            "Vehicle is already booked for this time slot (no_vehicle_overlap)",
             status_code=409,
         )
     if "lessons_slot_within_ist_hours" in msg:
         raise AppError(
             "OUTSIDE_OPERATING_HOURS",
             "Lessons must be scheduled between 06:00 and 20:00 IST",
-            status_code=400,
+            status_code=422,
         )
-    raise AppError("BOOKING_CONFLICT", "Could not save lesson due to a database constraint", status_code=409)
+    if "lessons_slot_duration" in msg:
+        raise AppError(
+            "INVALID_SLOT_DURATION",
+            "Invalid lesson duration for vehicle type",
+            status_code=422,
+        )
+    raise AppError("SLOT_TAKEN", "Could not save lesson due to a database constraint", status_code=409)
 
 
 def _serialize_lesson(row: dict) -> dict:
@@ -201,10 +207,28 @@ async def list_lessons(
     learner_id: UUID | None = Query(None),
     status: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(get_current_user),
+    current_user: dict = Depends(get_current_user),
 ):
     conditions = ["1=1"]
     params: dict = {}
+
+    if str(current_user.get("role")) == "instructor":
+        own = (
+            await db.execute(
+                text("SELECT id FROM instructors WHERE user_id = :uid LIMIT 1"),
+                {"uid": str(current_user["id"])},
+            )
+        ).mappings().first()
+        if not own:
+            raise AppError("NOT_FOUND", "No instructor profile linked to this user", status_code=404)
+        own_id = str(own["id"])
+        if instructor_id and str(instructor_id) != own_id:
+            raise AppError("FORBIDDEN", "Instructors can only view their own schedule", status_code=403)
+        conditions.append("l.instructor_id = :instructor_id")
+        params["instructor_id"] = own_id
+    elif instructor_id:
+        conditions.append("l.instructor_id = :instructor_id")
+        params["instructor_id"] = str(instructor_id)
 
     if slot_date:
         day_start = datetime.combine(slot_date, time(0, 0), tzinfo=IST)
@@ -212,9 +236,6 @@ async def list_lessons(
         conditions.append("l.slot && tstzrange(:day_start, :day_end, '[)')")
         params["day_start"] = day_start
         params["day_end"] = day_end
-    if instructor_id:
-        conditions.append("l.instructor_id = :instructor_id")
-        params["instructor_id"] = str(instructor_id)
     if vehicle_id:
         conditions.append("l.vehicle_id = :vehicle_id")
         params["vehicle_id"] = str(vehicle_id)
@@ -243,7 +264,7 @@ async def list_lessons(
                 JOIN vehicles v ON v.id = l.vehicle_id
                 WHERE {where_clause}
                 ORDER BY lower(l.slot) ASC
-                LIMIT 200
+                LIMIT 1000
                 """
             ),
             params,

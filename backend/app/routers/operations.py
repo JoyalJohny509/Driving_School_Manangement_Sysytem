@@ -4,6 +4,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -214,7 +215,13 @@ async def upsert_licence_tracking(
         await db.commit()
     except IntegrityError as err:
         await db.rollback()
-        raise AppError("INVALID_LICENCE_UPDATE", str(err.orig).split("\n")[0], status_code=400)
+        orig = str(err.orig).split("\n")[0]
+        lower_orig = orig.lower()
+        if "30" in lower_orig or "earliest_test_date" in lower_orig:
+            raise AppError("LL_WAITING_RULE_VIOLATION", orig, status_code=422)
+        if "expir" in lower_orig or "6-month" in lower_orig:
+            raise AppError("LL_EXPIRED", orig, status_code=422)
+        raise AppError("INVALID_LICENCE_UPDATE", orig, status_code=422)
 
     return _serialize_licence(dict(row))
 
@@ -294,7 +301,72 @@ async def create_lesson_note(
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        raise AppError("DUPLICATE_NOTE", "A note already exists for this lesson or client_id", status_code=409)
+        existing = (
+            await db.execute(
+                text(
+                    """
+                    SELECT id, lesson_id, instructor_id, learner_id, client_id,
+                           skills_practised, rating, notes, created_at
+                    FROM lesson_notes
+                    WHERE client_id = :client_id
+                    """
+                ),
+                {"client_id": str(body.client_id)},
+            )
+        ).mappings().first()
+        if existing:
+            return JSONResponse(status_code=200, content=_serialize_note(dict(existing)))
+        raise AppError("DUPLICATE_RESOURCE", "A note already exists for this lesson", status_code=409)
+
+
+@router.put("/lessons/{lesson_id}/notes")
+async def upsert_lesson_note(
+    lesson_id: UUID,
+    body: LessonNoteCreate,
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_role("owner", "office", "instructor")),
+):
+    lesson = (
+        await db.execute(
+            text("SELECT id, instructor_id, learner_id FROM lessons WHERE id = :id"),
+            {"id": str(lesson_id)},
+        )
+    ).mappings().first()
+    if not lesson:
+        raise AppError("NOT_FOUND", "Lesson not found", status_code=404)
+
+    row = (
+        await db.execute(
+            text(
+                """
+                INSERT INTO lesson_notes (
+                    lesson_id, instructor_id, learner_id, client_id, skills_practised, rating, notes
+                )
+                VALUES (
+                    :lesson_id, :instructor_id, :learner_id, :client_id,
+                    CAST(:skills_practised AS jsonb), :rating, :notes
+                )
+                ON CONFLICT (lesson_id) DO UPDATE SET
+                    skills_practised = EXCLUDED.skills_practised,
+                    rating = EXCLUDED.rating,
+                    notes = EXCLUDED.notes
+                RETURNING id, lesson_id, instructor_id, learner_id, client_id,
+                          skills_practised, rating, notes, created_at
+                """
+            ),
+            {
+                "lesson_id": str(lesson_id),
+                "instructor_id": str(lesson["instructor_id"]),
+                "learner_id": str(lesson["learner_id"]),
+                "client_id": str(body.client_id),
+                "skills_practised": json.dumps(body.skills_practised),
+                "rating": body.rating,
+                "notes": body.notes,
+            },
+        )
+    ).mappings().one()
+    await db.commit()
+    return _serialize_note(dict(row))
 
     return _serialize_note(dict(row))
 

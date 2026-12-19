@@ -7,6 +7,10 @@ export interface DemoUser {
   role: UserRole
   avatarInitials: string
   subtitle: string
+  instructorId?: string | null
+  learnerId?: string | null
+  shiftStart?: string | null
+  shiftEnd?: string | null
 }
 
 export const ROLE_CONFIG: Record<
