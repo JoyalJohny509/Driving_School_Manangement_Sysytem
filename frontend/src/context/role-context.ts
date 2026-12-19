@@ -5,8 +5,11 @@ export interface RoleContextValue {
   role: UserRole
   user: DemoUser
   isAuthenticated: boolean
+  token: string | null
   setRole: (role: UserRole) => void
   loginAsRole: (role: UserRole) => void
+  loginAsDemoRole: (role: UserRole) => void
+  loginWithCredentials: (email: string, password: string) => Promise<void>
   logout: () => void
 }
 

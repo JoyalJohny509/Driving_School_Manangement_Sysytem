@@ -1,7 +1,7 @@
 import { officeApi } from '@/features/office/api/officeApi'
 import { INITIAL_LEARNERS } from '@/features/office/data/mockOfficeData'
 import { ENROLLMENT_COURSES } from '@/features/office/enrollmentSchemas'
-import { apiClient, USE_MOCK_API } from '@/lib/api/client'
+import { apiRequest, USE_MOCKS } from '@/lib/api/client'
 import {
   INITIAL_FLEET_VEHICLES,
   INITIAL_INSTRUCTORS,
@@ -48,8 +48,8 @@ function pushNotification(learnerId: string, learnerName: string, message: strin
 
 export const schedulingApi = {
   async getInstructors(): Promise<Instructor[]> {
-    if (!USE_MOCK_API) {
-      return apiClient.get<Instructor[]>('/office/instructors')
+    if (!USE_MOCKS) {
+      return apiRequest<Instructor[]>('/office/instructors')
     }
     await delay()
     return [...instructorsStore]
@@ -59,10 +59,16 @@ export const schedulingApi = {
     values: InstructorFormValues,
     editingId?: string
   ): Promise<Instructor> {
-    if (!USE_MOCK_API) {
+    if (!USE_MOCKS) {
       return editingId
-        ? apiClient.put<Instructor>(`/office/instructors/${editingId}`, values)
-        : apiClient.post<Instructor>('/office/instructors', values)
+        ? apiRequest<Instructor>(`/office/instructors/${editingId}`, {
+            method: 'PUT',
+            body: values,
+          })
+        : apiRequest<Instructor>('/office/instructors', {
+            method: 'POST',
+            body: values,
+          })
     }
     await delay()
 
@@ -107,11 +113,11 @@ export const schedulingApi = {
     instructorId: string,
     status: InstructorStatus
   ): Promise<Instructor> {
-    if (!USE_MOCK_API) {
-      return apiClient.patch<Instructor>(
-        `/office/instructors/${instructorId}`,
-        { status }
-      )
+    if (!USE_MOCKS) {
+      return apiRequest<Instructor>(`/office/instructors/${instructorId}`, {
+        method: 'PATCH',
+        body: { status },
+      })
     }
     await delay(80)
     const existing = instructorsStore.find((i) => i.id === instructorId)
@@ -150,8 +156,8 @@ export const schedulingApi = {
   },
 
   async getVehicles(): Promise<FleetVehicle[]> {
-    if (!USE_MOCK_API) {
-      return apiClient.get<FleetVehicle[]>('/office/vehicles')
+    if (!USE_MOCKS) {
+      return apiRequest<FleetVehicle[]>('/office/vehicles')
     }
     await delay()
     return [...vehiclesStore]
@@ -161,11 +167,11 @@ export const schedulingApi = {
     vehicleId: string,
     patch: { status?: VehicleStatus; assignedInstructorId?: string | null }
   ): Promise<FleetVehicle> {
-    if (!USE_MOCK_API) {
-      return apiClient.patch<FleetVehicle>(
-        `/office/vehicles/${vehicleId}`,
-        patch
-      )
+    if (!USE_MOCKS) {
+      return apiRequest<FleetVehicle>(`/office/vehicles/${vehicleId}`, {
+        method: 'PATCH',
+        body: patch,
+      })
     }
     await delay(80)
     const existing = vehiclesStore.find((v) => v.id === vehicleId)
@@ -253,8 +259,8 @@ export const schedulingApi = {
   },
 
   async getLessons(): Promise<ScheduledLesson[]> {
-    if (!USE_MOCK_API) {
-      return apiClient.get<ScheduledLesson[]>('/office/lessons')
+    if (!USE_MOCKS) {
+      return apiRequest<ScheduledLesson[]>('/office/lessons')
     }
     await delay()
     return [...lessonsStore]
@@ -264,13 +270,16 @@ export const schedulingApi = {
     values: LessonFormValues,
     rescheduleId?: string
   ): Promise<ScheduledLesson> {
-    if (!USE_MOCK_API) {
+    if (!USE_MOCKS) {
       return rescheduleId
-        ? apiClient.put<ScheduledLesson>(
-            `/office/lessons/${rescheduleId}`,
-            values
-          )
-        : apiClient.post<ScheduledLesson>('/office/lessons', values)
+        ? apiRequest<ScheduledLesson>(`/office/lessons/${rescheduleId}`, {
+            method: 'PUT',
+            body: values,
+          })
+        : apiRequest<ScheduledLesson>('/office/lessons', {
+            method: 'POST',
+            body: values,
+          })
     }
     await delay(100)
 
@@ -369,9 +378,10 @@ export const schedulingApi = {
     lessonId: string,
     status: ScheduledLessonStatus
   ): Promise<ScheduledLesson> {
-    if (!USE_MOCK_API) {
-      return apiClient.patch<ScheduledLesson>(`/office/lessons/${lessonId}`, {
-        status,
+    if (!USE_MOCKS) {
+      return apiRequest<ScheduledLesson>(`/office/lessons/${lessonId}`, {
+        method: 'PATCH',
+        body: { status },
       })
     }
     await delay(80)

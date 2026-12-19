@@ -49,7 +49,7 @@ export function OwnerReportsPage() {
   const { data: licences = [] } = useLicences()
 
   const [activeReport, setActiveReport] = useState<ReportKey>('daily_lessons')
-  const [dateFilter, setDateFilter] = useState('2026-12-19')
+  const [dateFilter, setDateFilter] = useState(() => new Date().toISOString().split('T')[0])
 
   const dailyLessons = useMemo(
     () => lessons.filter((l) => !dateFilter || l.date === dateFilter),

@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { ApiError } from '@/lib/api/client'
 import {
   useScheduledLessons,
   useVehicles,
@@ -199,9 +200,19 @@ export function RtoTestBookingDialog({
           </div>
 
           {bookTest.isError && (
-            <p className="text-xs text-destructive">
-              Failed to book RTO test. Please try again.
-            </p>
+            <div className="rounded-lg border border-status-conflict/30 bg-status-conflict-muted p-3 text-xs text-status-conflict-foreground">
+              {bookTest.error instanceof ApiError
+                ? `${
+                    bookTest.error.code === 'LL_WAITING_RULE_VIOLATION'
+                      ? '30-day RTO waiting rule (422): '
+                      : bookTest.error.code === 'LL_EXPIRED'
+                        ? '6-month LL expiry rule (422): '
+                        : `${bookTest.error.code}: `
+                  }${bookTest.error.message}`
+                : bookTest.error instanceof Error
+                  ? bookTest.error.message
+                  : 'Failed to book RTO test. Please try again.'}
+            </div>
           )}
 
           <DialogFooter>

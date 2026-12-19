@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   CheckCircle2,
   Clock,
@@ -48,6 +49,7 @@ import {
 import type { PaymentRecordStatus, PaymentTransaction } from '../types'
 
 export function PaymentsPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
   const {
     data: payments,
     isLoading: paymentsLoading,
@@ -75,6 +77,23 @@ export function PaymentsPage() {
     string | undefined
   >(undefined)
   const [invoiceTx, setInvoiceTx] = useState<PaymentTransaction | null>(null)
+
+  const enrollmentIdParam = searchParams.get('enrollmentId')
+
+  useEffect(() => {
+    if (!enrollmentIdParam) return
+    setDefaultEnrollmentId(enrollmentIdParam)
+    setRecordOpen(true)
+  }, [enrollmentIdParam])
+
+  const handleRecordOpenChange = (open: boolean) => {
+    setRecordOpen(open)
+    if (!open && enrollmentIdParam) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('enrollmentId')
+      setSearchParams(next, { replace: true })
+    }
+  }
 
   const stats = useMemo(() => {
     const totalCollected = (payments ?? []).reduce(
@@ -428,7 +447,7 @@ export function PaymentsPage() {
 
       <RecordPaymentDialog
         open={recordOpen}
-        onOpenChange={setRecordOpen}
+        onOpenChange={handleRecordOpenChange}
         defaultEnrollmentId={defaultEnrollmentId}
         onViewInvoice={(tx) => setInvoiceTx(tx)}
       />

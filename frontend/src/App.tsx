@@ -5,11 +5,22 @@ import { RoleGuard } from '@/components/auth/RoleGuard'
 import { AppShell } from '@/components/layout/AppShell'
 import { LoadingState } from '@/components/shared/StateViews'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { RoleProvider } from '@/context/RoleContext'
+import { RoleProvider, useRole } from '@/context/RoleContext'
 import { queryClient } from '@/lib/query-client'
+import { ROLE_CONFIG } from '@/types/roles'
 
 const LoginPage = lazy(() =>
   import('@/pages/LoginPage').then((m) => ({ default: m.LoginPage }))
+)
+const RoleDashboardPage = lazy(() =>
+  import('@/pages/RoleDashboardPage').then((m) => ({
+    default: m.RoleDashboardPage,
+  }))
+)
+const SharedProgressPage = lazy(() =>
+  import('@/pages/SharedProgressPage').then((m) => ({
+    default: m.SharedProgressPage,
+  }))
 )
 const LearnerDashboardPage = lazy(() =>
   import('@/features/learner/pages/LearnerDashboardPage').then((m) => ({
@@ -96,26 +107,6 @@ const OwnerRevenuePage = lazy(() =>
     default: m.OwnerRevenuePage,
   }))
 )
-const ParentDashboardPage = lazy(() =>
-  import('@/features/parent/pages/ParentDashboardPage').then((m) => ({
-    default: m.ParentDashboardPage,
-  }))
-)
-const ParentLessonsPage = lazy(() =>
-  import('@/features/parent/pages/ParentLessonsPage').then((m) => ({
-    default: m.ParentLessonsPage,
-  }))
-)
-const ParentPaymentsPage = lazy(() =>
-  import('@/features/parent/pages/ParentPaymentsPage').then((m) => ({
-    default: m.ParentPaymentsPage,
-  }))
-)
-const ParentProgressPage = lazy(() =>
-  import('@/features/parent/pages/ParentProgressPage').then((m) => ({
-    default: m.ParentProgressPage,
-  }))
-)
 const PaymentsPage = lazy(() =>
   import('@/features/payments/pages/PaymentsPage').then((m) => ({
     default: m.PaymentsPage,
@@ -157,17 +148,29 @@ const VehiclesPage = lazy(() =>
   }))
 )
 
+function HomeRedirect() {
+  const { isAuthenticated, role } = useRole()
+  return (
+    <Navigate
+      to={isAuthenticated ? ROLE_CONFIG[role].basePath : '/login'}
+      replace
+    />
+  )
+}
+
 function RoleRoutes() {
   return (
     <Suspense fallback={<LoadingState rows={4} />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        {/* Public read-only guardian progress link */}
+        <Route path="/progress/:learnerId" element={<SharedProgressPage />} />
 
         <Route element={<AppShell />}>
-          <Route path="/" element={<Navigate to="/office" replace />} />
+          <Route path="/" element={<HomeRedirect />} />
 
           {/* Office Role Routes */}
-          <Route element={<RoleGuard allowedRoles={['office']} />}>
+          <Route element={<RoleGuard allowedRoles={['office', 'owner']} />}>
             <Route path="/office" element={<OfficeDashboardPage />} />
             <Route path="/office/leads" element={<EnquiriesPage />} />
             <Route path="/office/learners" element={<LearnersPage />} />
@@ -200,12 +203,9 @@ function RoleRoutes() {
             />
           </Route>
 
-          {/* Parent Role Routes */}
+          {/* Parent Role Route — single focused read-only screen */}
           <Route element={<RoleGuard allowedRoles={['parent']} />}>
-            <Route path="/parent" element={<ParentDashboardPage />} />
-            <Route path="/parent/lessons" element={<ParentLessonsPage />} />
-            <Route path="/parent/progress" element={<ParentProgressPage />} />
-            <Route path="/parent/payments" element={<ParentPaymentsPage />} />
+            <Route path="/parent" element={<RoleDashboardPage />} />
           </Route>
 
           {/* Instructor Role Routes */}
@@ -238,7 +238,7 @@ function RoleRoutes() {
             <Route path="/owner/reports" element={<OwnerReportsPage />} />
           </Route>
 
-          <Route path="*" element={<Navigate to="/office" replace />} />
+          <Route path="*" element={<HomeRedirect />} />
         </Route>
       </Routes>
     </Suspense>

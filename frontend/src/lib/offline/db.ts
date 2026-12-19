@@ -13,12 +13,15 @@ export interface CachedScheduleLesson {
 }
 
 export interface QueuedInstructorNote {
-  /** Deterministic idempotency key to prevent duplicate submissions on sync */
+  /** Deterministic idempotency key (mirrors lesson_notes.client_id in Postgres) */
   clientMutationId: string
+  /** Backend schema column alias for idempotent offline PWA sync */
+  client_id: string
   lessonId: string
   learnerId: string
   notes: string
   skillRatings: Record<string, number>
+  rating?: number
   createdAt: string
   syncStatus: SyncStatus
   attempts: number
@@ -90,15 +93,23 @@ export async function getCachedTodaySchedule(date: string) {
 }
 
 export async function queueOfflineNote(
-  note: Omit<QueuedInstructorNote, 'syncStatus' | 'attempts' | 'createdAt'>
+  note: Omit<
+    QueuedInstructorNote,
+    'syncStatus' | 'attempts' | 'createdAt' | 'client_id' | 'clientMutationId'
+  > & { clientMutationId?: string; client_id?: string }
 ): Promise<QueuedInstructorNote> {
   const db = await getOfflineDb()
-  const existing = await db.get('notesQueue', note.clientMutationId)
+  const idempotencyKey =
+    note.client_id ?? note.clientMutationId ?? crypto.randomUUID()
+
+  const existing = await db.get('notesQueue', idempotencyKey)
   if (existing) {
     return existing
   }
   const record: QueuedInstructorNote = {
     ...note,
+    clientMutationId: idempotencyKey,
+    client_id: idempotencyKey,
     createdAt: new Date().toISOString(),
     syncStatus: 'pending',
     attempts: 0,
@@ -131,4 +142,3 @@ export async function updateNoteSyncStatus(
     lastError,
   })
 }
-

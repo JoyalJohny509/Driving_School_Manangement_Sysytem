@@ -32,7 +32,7 @@ import type {
   InstructorStatus,
 } from '../types'
 
-const TODAY = '2026-12-19'
+const TODAY = new Date().toISOString().split('T')[0]
 
 export function InstructorsPage() {
   const { data: instructors, isLoading, isError, refetch } = useInstructors()

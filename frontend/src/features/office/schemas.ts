@@ -1,11 +1,10 @@
 import { z } from 'zod'
 
 export const COURSE_OPTIONS = [
-  'Comprehensive Car (20 Lessons)',
-  'Fast-Track Car (10 Lessons)',
-  'Highway & Night Confidence (6 Lessons)',
-  'Two-Wheeler Gearless (8 Lessons)',
-  'Two-Wheeler Geared (10 Lessons)',
+  'Car Learner (20 × 45m)',
+  'Car + Licence (20 × 45m + RTO)',
+  'Two-Wheeler (10 × 30m)',
+  'Refresher (₹700/hr)',
 ] as const
 
 const phoneRegex = /^[+]?[\d\s()-]{8,16}$/
@@ -74,6 +73,12 @@ export const learnerFormSchema = z
       .string()
       .trim()
       .regex(phoneRegex, 'Enter a valid emergency contact number'),
+    guardianPhone: z
+      .string()
+      .trim()
+      .regex(phoneRegex, 'Enter a valid guardian phone number')
+      .or(z.literal(''))
+      .optional(),
     vehiclePreference: z.enum(['car', 'two-wheeler']),
     needsWomanInstructor: z.boolean(),
     licenceStatus: z.enum(['none', 'applied', 'learners_permit', 'permanent']),

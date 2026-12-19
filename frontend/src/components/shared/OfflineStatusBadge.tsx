@@ -1,5 +1,4 @@
-import { RefreshCw, Wifi, WifiOff } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { RefreshCw } from 'lucide-react'
 import {
   Tooltip,
   TooltipContent,
@@ -18,19 +17,20 @@ export function OfflineStatusBadge({ syncState }: OfflineStatusBadgeProps) {
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          <Badge variant="warning" className="gap-1.5 px-2.5 py-1">
-            <WifiOff className="size-3.5" />
-            <span>Offline – Will sync</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-status-warning-border bg-status-warning-muted px-2.5 py-1 text-xs font-medium text-status-warning-foreground">
+            <span className="size-1.5 rounded-full bg-status-warning" />
+            <span className="hidden sm:inline">
+              Offline · Saved on device, will auto-sync
+            </span>
+            <span className="sm:hidden">Offline</span>
             {pendingCount > 0 && (
-              <span className="ml-0.5 rounded-full bg-amber-900/15 px-1.5 text-[11px] font-semibold">
-                {pendingCount}
-              </span>
+              <span className="tabular-nums font-semibold">({pendingCount})</span>
             )}
-          </Badge>
+          </span>
         </TooltipTrigger>
         <TooltipContent>
-          Changes are saved locally in IndexedDB and will sync automatically when
-          you reconnect.
+          Changes are saved locally in IndexedDB and will sync automatically on
+          reconnect.
         </TooltipContent>
       </Tooltip>
     )
@@ -38,10 +38,10 @@ export function OfflineStatusBadge({ syncState }: OfflineStatusBadgeProps) {
 
   if (isSyncing) {
     return (
-      <Badge variant="secondary" className="gap-1.5 px-2.5 py-1">
-        <RefreshCw className="size-3.5 animate-spin" />
-        <span>Syncing ({pendingCount})...</span>
-      </Badge>
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-medium text-foreground">
+        <RefreshCw className="size-3 animate-spin" />
+        <span className="tabular-nums">Syncing ({pendingCount})</span>
+      </span>
     )
   }
 
@@ -50,12 +50,10 @@ export function OfflineStatusBadge({ syncState }: OfflineStatusBadgeProps) {
       <button
         type="button"
         onClick={() => void syncNow()}
-        className="inline-flex items-center"
+        className="inline-flex items-center gap-1.5 rounded-full border border-status-warning-border bg-status-warning-muted px-2.5 py-1 text-xs font-medium text-status-warning-foreground transition-opacity hover:opacity-90"
       >
-        <Badge variant="warning" className="cursor-pointer gap-1.5 px-2.5 py-1">
-          <RefreshCw className="size-3.5" />
-          <span>{pendingCount} queued – Sync now</span>
-        </Badge>
+        <RefreshCw className="size-3" />
+        <span className="tabular-nums">{pendingCount} queued</span>
       </button>
     )
   }
@@ -63,11 +61,11 @@ export function OfflineStatusBadge({ syncState }: OfflineStatusBadgeProps) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Badge variant="success" className="gap-1.5 px-2.5 py-1">
-          <Wifi className="size-3.5" />
-          <span className="hidden sm:inline">Online · Synced</span>
+        <span className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-muted-foreground">
+          <span className="size-1.5 rounded-full bg-status-ready" />
+          <span className="hidden sm:inline">Online · All notes synced</span>
           <span className="sm:hidden">Online</span>
-        </Badge>
+        </span>
       </TooltipTrigger>
       <TooltipContent>
         Connected. Offline cache &amp; sync queue are up to date.
@@ -75,4 +73,3 @@ export function OfflineStatusBadge({ syncState }: OfflineStatusBadgeProps) {
     </Tooltip>
   )
 }
-

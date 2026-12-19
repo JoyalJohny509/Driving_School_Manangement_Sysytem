@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { CheckCircle2, FileText } from 'lucide-react'
 import { useForm, useWatch } from 'react-hook-form'
+import { WorkflowStepper } from '@/components/shared/WorkflowStepper'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { calculateGstBreakdown, DEMO_GST_CONFIG } from '../config/gstConfig'
 import {
   useLearnerFeeSummaries,
   useRecordPayment,
@@ -60,7 +62,7 @@ export function RecordPaymentDialog({
       amount: 0,
       govtFeeAmount: 0,
       paymentMode: 'upi',
-      paymentDate: '2026-12-19',
+      paymentDate: new Date().toISOString().split('T')[0],
       transactionRef: '',
       remarks: '',
     },
@@ -77,7 +79,7 @@ export function RecordPaymentDialog({
       amount: target ? Math.min(2500, target.remainingBalance) : 0,
       govtFeeAmount: 0,
       paymentMode: 'upi',
-      paymentDate: '2026-12-19',
+      paymentDate: new Date().toISOString().split('T')[0],
       transactionRef: `TXN-${Date.now().toString().slice(-6)}`,
       remarks: '',
     })
@@ -91,8 +93,16 @@ export function RecordPaymentDialog({
   }
 
   const selectedEnrollmentId = useWatch({ control, name: 'enrollmentId' })
+  const enteredAmount = Number(useWatch({ control, name: 'amount' }) || 0)
   const selectedSummary = summaries.find(
     (s) => s.enrollmentId === selectedEnrollmentId
+  )
+  // RTO fee is a GST-exempt statutory pass-through portion; remaining fee carries 18% GST
+  const rtoFeePortion = Math.min(enteredAmount, 500)
+  const taxableGross = Math.max(0, enteredAmount - rtoFeePortion)
+  const gstPreview = calculateGstBreakdown(
+    taxableGross,
+    DEMO_GST_CONFIG.defaultGstRatePercent
   )
 
   const onSubmit = async (values: PaymentRecordFormValues) => {
@@ -181,6 +191,8 @@ export function RecordPaymentDialog({
                 enrollment.
               </DialogDescription>
             </DialogHeader>
+
+            <WorkflowStepper currentStep={5} />
 
             {pendingEnrollments.length === 0 ? (
               <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
@@ -321,6 +333,29 @@ export function RecordPaymentDialog({
                     )}
                   </div>
                 </div>
+
+                {enteredAmount > 0 && (
+                  <div className="space-y-1.5 rounded-lg border bg-card p-3 text-xs">
+                    <div className="flex justify-between font-medium">
+                      <span>Tax &amp; RTO Split Preview</span>
+                      <span className="text-muted-foreground">
+                        GST {DEMO_GST_CONFIG.defaultGstRatePercent}%
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>School Fee (taxable value)</span>
+                      <span>₹{gstPreview.taxableAmount.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>CGST + SGST (18%)</span>
+                      <span>₹{gstPreview.totalGst.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>RTO Fee (GST-exempt pass-through)</span>
+                      <span>₹{rtoFeePortion.toLocaleString('en-IN')}</span>
+                    </div>
+                  </div>
+                )}
 
                 <div className="space-y-1.5">
                   <Label htmlFor="pay-remarks">Remarks</Label>

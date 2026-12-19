@@ -129,6 +129,13 @@ export function LicenceDetailDialog({
     onOpenChange(false)
   }
 
+  const earliestEligibleDate = (() => {
+    if (!record.issueDate) return null
+    const d = new Date(`${record.issueDate}T00:00:00`)
+    d.setDate(d.getDate() + 30)
+    return d.toISOString().split('T')[0]
+  })()
+
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
       setDocMeta(undefined)
@@ -167,13 +174,15 @@ export function LicenceDetailDialog({
                 </>
               ) : eligibility.state === 'waiting_30_days' ? (
                 <>
-                  <ShieldAlert className="size-4 text-amber-600" />
+                  <ShieldAlert className="size-4 text-status-warning-foreground" />
                   <span>
-                    30-day waiting period active:{' '}
-                    <strong>
-                      {eligibility.remainingWaitingDays} days remaining
-                    </strong>{' '}
-                    until test eligibility.
+                    Eligible for RTO test in{' '}
+                    <strong className="tabular-nums">
+                      {eligibility.remainingWaitingDays} days
+                    </strong>
+                    {earliestEligibleDate
+                      ? ` · Earliest date: ${earliestEligibleDate}`
+                      : ''}
                   </span>
                 </>
               ) : eligibility.state === 'eligible' ? (
@@ -191,16 +200,15 @@ export function LicenceDetailDialog({
               )}
             </div>
 
-            {eligibility.isEligibleForTest && (
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => onBookRtoTest(record, false)}
-              >
-                <CalendarPlus className="size-3.5" />
-                Book RTO Test
-              </Button>
-            )}
+            <Button
+              type="button"
+              size="sm"
+              disabled={!eligibility.isEligibleForTest}
+              onClick={() => onBookRtoTest(record, false)}
+            >
+              <CalendarPlus className="size-3.5" />
+              Book RTO Test
+            </Button>
           </div>
           <p className="mt-1.5 text-[11px] text-muted-foreground">
             Note: Eligibility and 6-month validity are calculated for office

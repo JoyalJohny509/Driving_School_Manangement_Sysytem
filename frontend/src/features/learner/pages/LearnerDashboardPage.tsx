@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   AlertTriangle,
   ArrowRight,
@@ -8,10 +9,12 @@ import {
   BookOpen,
   Calendar,
   Car,
+  Check,
   CheckCircle2,
   Clock,
   FileCheck2,
   MapPin,
+  Share2,
   X,
 } from 'lucide-react'
 import { ErrorState, LoadingState } from '@/components/shared/StateViews'
@@ -26,11 +29,19 @@ import {
 } from '@/components/ui/card'
 import { StatCard } from '@/features/office/components/StatCard'
 import { formatTimeRange } from '@/features/scheduling/utils/conflictDetection'
+import { useLicences } from '@/features/office/hooks/useOfficeQueries'
+import { buildLearnerProgress3DData } from '@/features/office/utils/learnerProgressMapper'
 import { useLearnerDashboard } from '../hooks/useLearnerQueries'
+
+const LearnerProgress3D = lazy(
+  () => import('@/components/three/LearnerProgress3D')
+)
 
 export function LearnerDashboardPage() {
   const { data, isLoading, isError, refetch } = useLearnerDashboard()
+  const { data: licences = [] } = useLicences()
   const [dismissedIds, setDismissedIds] = useState<string[]>([])
+  const [copiedShare, setCopiedShare] = useState(false)
 
   if (isLoading) {
     return <LoadingState rows={5} />
@@ -119,7 +130,7 @@ export function LearnerDashboardPage() {
   return (
     <div className="space-y-6">
       {/* Profile & Course Banner */}
-      <Card className="border-primary/15 bg-gradient-to-br from-primary/5 via-card to-card">
+      <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -138,6 +149,23 @@ export function LearnerDashboardPage() {
               </CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const url = `${window.location.origin}/progress/${encodeURIComponent(learner.id)}`
+                  void navigator.clipboard?.writeText(url)
+                  setCopiedShare(true)
+                  window.setTimeout(() => setCopiedShare(false), 2000)
+                }}
+              >
+                {copiedShare ? (
+                  <Check className="size-4 text-status-ready" />
+                ) : (
+                  <Share2 className="size-4" />
+                )}
+                {copiedShare ? 'Link Copied' : 'Share Progress Link'}
+              </Button>
               <Button size="sm" asChild>
                 <Link to="/learner/practice-tests">
                   <BookOpen className="size-4" />
@@ -189,6 +217,39 @@ export function LearnerDashboardPage() {
           tone={latestAttempt?.passed ? 'success' : 'neutral'}
         />
       </div>
+
+      {/* Interactive 3D Skill Track */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle className="text-base">
+                Interactive Skill Yard &amp; Instructor Handover
+              </CardTitle>
+              <CardDescription>
+                {learner.vehiclePreference === 'car'
+                  ? 'Hill-Start Ramp, Reverse Parking Bay & Steering/Signs zones'
+                  : 'Figure-8 Cone Track synced to your lesson notes'}
+              </CardDescription>
+            </div>
+            <Badge variant={progressPct >= 70 ? 'success' : 'warning'}>
+              {progressPct}% Readiness
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <Suspense
+            fallback={<Skeleton className="h-[265px] w-full rounded-lg" />}
+          >
+            <LearnerProgress3D
+              progressData={buildLearnerProgress3DData(
+                learner,
+                licence ?? licences.find((l) => l.learnerId === learner.id)
+              )}
+            />
+          </Suspense>
+        </CardContent>
+      </Card>
 
       {/* Progress Bar & Licence Eligibility */}
       <div className="grid gap-6 lg:grid-cols-2">

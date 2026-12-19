@@ -53,7 +53,7 @@ export const ownerApi = {
       e.createdAt.startsWith('2026-12')
     ).length
     const todaysScheduledLessons = lessons.filter(
-      (l) => l.date === '2026-12-19' && l.status !== 'cancelled'
+      (l) => l.date === new Date().toISOString().split('T')[0] && l.status !== 'cancelled'
     ).length
     const completedLessons = lessons.filter(
       (l) => l.status === 'completed'
