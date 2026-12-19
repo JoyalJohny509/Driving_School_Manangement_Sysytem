@@ -19,7 +19,7 @@ def verify_password(plain: str, hashed: str) -> bool:
     return pwd_context.verify(plain, hashed)
 
 
-def create_access_token(user_id: int, role: str, name: str, email: str) -> str:
+def create_access_token(user_id: str, role: str, name: str, email: str) -> str:
     expire = datetime.now(timezone.utc) + timedelta(hours=12)
     payload = {
         "sub": str(user_id),
@@ -41,7 +41,7 @@ async def get_current_user(
             creds.credentials, settings.jwt_secret, algorithms=[settings.jwt_algorithm]
         )
         return {
-            "id": int(payload["sub"]),
+            "id": payload["sub"],
             "role": payload["role"],
             "name": payload["name"],
             "email": payload["email"],
