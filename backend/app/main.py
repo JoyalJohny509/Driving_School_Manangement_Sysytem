@@ -2,7 +2,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.routers import stubs
+from app.core.errors import register_exception_handlers
+from app.routers import auth, stubs
 
 app = FastAPI(
     title="Driving School Management API",
@@ -18,4 +19,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+register_exception_handlers(app)
+
+app.include_router(auth.router, prefix="/api/v1")
 app.include_router(stubs.router, prefix="/api/v1")
+
+
+@app.get("/")
+async def root():
+    return {"message": "Driving School API is running", "docs": "/docs"}

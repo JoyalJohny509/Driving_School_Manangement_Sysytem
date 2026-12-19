@@ -3,25 +3,6 @@ from fastapi import APIRouter, Query
 router = APIRouter(tags=["Stubs (Tier 1 Contract)"])
 
 
-@router.get("/health")
-async def health():
-    return {"status": "ok"}
-
-
-@router.post("/auth/login")
-async def login():
-    return {
-        "access_token": "stub-jwt-token",
-        "token_type": "bearer",
-        "user": {"id": 1, "name": "Demo Office", "role": "office"},
-    }
-
-
-@router.get("/auth/me")
-async def auth_me():
-    return {"id": 1, "name": "Demo Office", "role": "office", "email": "office@school.test"}
-
-
 @router.get("/leads")
 async def list_leads(limit: int = 20, offset: int = 0):
     return {
