@@ -228,7 +228,7 @@ export function LearnersPage() {
                     </TableCell>
                     <TableCell>
                       {learner.pendingAmount > 0 ? (
-                        <span className="text-sm font-medium text-[#11151C] ">
+                        <span className="text-sm font-medium text-[#2A2D32] ">
                           ₹{learner.pendingAmount.toLocaleString('en-IN')}
                         </span>
                       ) : (

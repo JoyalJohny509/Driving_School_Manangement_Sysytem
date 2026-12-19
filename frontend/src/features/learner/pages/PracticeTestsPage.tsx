@@ -320,7 +320,7 @@ export function PracticeTestsPage() {
                           idx === currentIndex
                             ? 'bg-primary text-primary-foreground'
                             : answered
-                              ? 'bg-[#168C9A]/15 text-[#11151C] '
+                              ? 'bg-[#168C9A]/15 text-[#2A2D32] '
                               : 'bg-muted text-muted-foreground'
                         )}
                       >

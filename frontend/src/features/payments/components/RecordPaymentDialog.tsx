@@ -218,7 +218,7 @@ export function RecordPaymentDialog({
                       {selectedSummary.totalFee.toLocaleString('en-IN')}
                     </span>
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-[#11151C] ">
+                      <span className="font-semibold text-[#2A2D32] ">
                         Balance: ₹
                         {selectedSummary.remainingBalance.toLocaleString(
                           'en-IN'

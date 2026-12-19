@@ -226,7 +226,7 @@ export function LicenceManagementPage() {
       {notifications.length > 0 && (
         <Card className="border-[#168C9A]/35 bg-[#168C9A]/8 py-4">
           <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-sm text-[#11151C]">
+            <CardTitle className="flex items-center gap-2 text-sm text-[#2A2D32]">
               <Bell className="size-4 text-[#168C9A]" />
               Licence &amp; Eligibility Alerts ({notifications.length})
             </CardTitle>
@@ -368,7 +368,7 @@ export function LicenceManagementPage() {
                         <div className="space-y-1">
                           <Badge variant="success">Valid · Test Eligible</Badge>
                           {eligibility.isExpiringSoon && (
-                            <p className="text-[11px] font-medium text-[#11151C] ">
+                            <p className="text-[11px] font-medium text-[#2A2D32] ">
                               Expires in {eligibility.daysUntilExpiry}d
                             </p>
                           )}

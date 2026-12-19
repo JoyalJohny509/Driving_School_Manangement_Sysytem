@@ -25,7 +25,7 @@ interface RevenueChartsProps {
   summaries: LearnerFeeSummary[]
 }
 
-const MODE_COLORS = ['#11151C', '#F59E0B', '#1E8E5A', '#D32F2F']
+const MODE_COLORS = ['#2A2D32', '#F2B705', '#1E8E5A', '#D32F2F']
 
 const MODE_LABELS: Record<string, string> = {
   upi: 'UPI',
@@ -36,9 +36,9 @@ const MODE_LABELS: Record<string, string> = {
 
 const TOOLTIP_STYLE = {
   backgroundColor: '#FFFFFF',
-  borderColor: '#E2E8F0',
+  borderColor: '#DCDCD5',
   borderRadius: '10px',
-  color: '#11151C',
+  color: '#2A2D32',
   fontSize: '12px',
 }
 
@@ -75,16 +75,16 @@ export function RevenueCharts({ payments, summaries }: RevenueChartsProps) {
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={feeChartData}>
               <CartesianGrid
-                stroke="#E2E8F0"
+                stroke="#DCDCD5"
                 strokeDasharray="3 3"
                 vertical={false}
               />
-              <XAxis dataKey="name" fontSize={12} stroke="#475569" />
-              <YAxis fontSize={12} stroke="#475569" />
+              <XAxis dataKey="name" fontSize={12} stroke="#5A606A" />
+              <YAxis fontSize={12} stroke="#5A606A" />
               <Tooltip contentStyle={TOOLTIP_STYLE} />
               <Legend />
               <Bar dataKey="Collected" fill="#1E8E5A" radius={[6, 6, 0, 0]} />
-              <Bar dataKey="Pending" fill="#F59E0B" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="Pending" fill="#F2B705" radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </CardContent>

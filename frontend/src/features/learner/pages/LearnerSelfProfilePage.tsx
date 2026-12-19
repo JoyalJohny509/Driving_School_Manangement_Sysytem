@@ -228,7 +228,7 @@ export function LearnerSelfProfilePage() {
               <Separator />
               <div className="flex justify-between font-bold">
                 <span>Outstanding Balance</span>
-                <span className="text-[#11151C] ">
+                <span className="text-[#2A2D32] ">
                   ₹{(enrollment?.balance ?? learner.pendingAmount).toLocaleString('en-IN')}
                 </span>
               </div>

@@ -169,7 +169,7 @@ export function LearnerLessonsPage() {
         <Card className="border-[#168C9A]/45 bg-[#168C9A]/8 py-3  ">
           <CardContent className="space-y-1.5 text-xs">
             <p className="flex items-center gap-1.5 font-semibold">
-              <Bell className="size-3.5 text-[#11151C]" />
+              <Bell className="size-3.5 text-[#2A2D32]" />
               Schedule Updates
             </p>
             {notifications.slice(0, 3).map((n) => (

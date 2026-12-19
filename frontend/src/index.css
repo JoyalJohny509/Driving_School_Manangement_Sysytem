@@ -30,6 +30,10 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
   --color-licence: var(--licence);
   --color-licence-foreground: var(--licence-foreground);
   --color-border: var(--border);
@@ -46,46 +50,52 @@
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: light only;
   --radius: 0.75rem;
 
-  /* FirstGear Logo-Matched Theme Palette */
-  --background: #F6F8FA;
-  --foreground: #11151C;
-  --card: #FFFFFF;
-  --card-foreground: #11151C;
+  /* FirstGear Subtle Warm Off-White + White Cards Palette */
+  --background: #F4F4F1; /* Road Paint Subtle Off-White */
+  --foreground: #2A2D32; /* Asphalt Grey */
+  --card: #FFFFFF; /* White */
+  --card-foreground: #2A2D32;
   --popover: #FFFFFF;
-  --popover-foreground: #11151C;
+  --popover-foreground: #2A2D32;
 
-  --primary: #168C9A; /* Logo Teal */
+  --primary: #168C9A; /* Licence Blue / Teal */
   --primary-foreground: #FFFFFF;
 
-  --secondary: #EEF2F6;
-  --secondary-foreground: #11151C;
+  --secondary: #F4F4F1;
+  --secondary-foreground: #2A2D32;
 
-  --muted: #F1F5F9;
-  --muted-foreground: #475569;
+  --muted: #F4F4F1;
+  --muted-foreground: #5A606A;
 
-  --accent: #E6F4F6;
-  --accent-foreground: #0E6B76;
+  --accent: #168C9A14;
+  --accent-foreground: #2A2D32;
 
-  --destructive: #D32F2F; /* Logo Red */
+  --destructive: #D32F2F; /* L-Plate Red */
   --destructive-foreground: #FFFFFF;
 
-  --licence: #168C9A; /* Logo Teal */
+  --success: #1E8E5A; /* Go Green */
+  --success-foreground: #FFFFFF;
+
+  --warning: #F2B705; /* Kerb Yellow */
+  --warning-foreground: #2A2D32;
+
+  --licence: #168C9A; /* Licence Blue / Teal */
   --licence-foreground: #FFFFFF;
 
-  --border: #E2E8F0;
-  --input: #CBD5E1;
+  --border: #E2E2DA;
+  --input: #D1D5DB;
   --ring: #168C9A;
 
-  --sidebar: #11151C; /* Logo Deep Charcoal */
-  --sidebar-foreground: #F8FAFC;
-  --sidebar-primary: #168C9A; /* Logo Teal */
+  --sidebar: #FFFFFF; /* Clean White Sidebar */
+  --sidebar-foreground: #2A2D32; /* Asphalt Grey Text */
+  --sidebar-primary: #168C9A; /* Licence Blue / Teal */
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #1C222D;
-  --sidebar-accent-foreground: #FFFFFF;
-  --sidebar-border: #232A36;
+  --sidebar-accent: #F4F4F1; /* Road Paint Hover */
+  --sidebar-accent-foreground: #2A2D32;
+  --sidebar-border: #E5E7EB;
   --sidebar-ring: #168C9A;
 }
 
@@ -93,7 +103,10 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html,
   body {
+    background-color: #F4F4F1;
+    color: #2A2D32;
     @apply bg-background text-foreground font-sans;
   }
   h1, h2, h3, h4 {
@@ -106,12 +119,12 @@
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #F6F8FA;
+  background: #F4F4F1;
 }
 ::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
+  background: #D1D5DB;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #168C9A;
+  background: #2A2D32;
 }

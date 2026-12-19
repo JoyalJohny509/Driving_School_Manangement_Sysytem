@@ -27,13 +27,13 @@ import type {
   VehicleUtilizationItem,
 } from '../types'
 
-const CHART_COLORS = ['#11151C', '#F59E0B', '#1E8E5A', '#D32F2F', '#64748B']
+const CHART_COLORS = ['#2A2D32', '#F2B705', '#1E8E5A', '#D32F2F', '#5A606A']
 
 const TOOLTIP_STYLE = {
   backgroundColor: '#FFFFFF',
-  borderColor: '#E2E8F0',
+  borderColor: '#DCDCD5',
   borderRadius: '10px',
-  color: '#11151C',
+  color: '#2A2D32',
   fontSize: '12px',
 }
 
@@ -54,12 +54,12 @@ export function RevenueTrendChart({
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={data}>
             <CartesianGrid
-              stroke="#E2E8F0"
+              stroke="#DCDCD5"
               strokeDasharray="3 3"
               vertical={false}
             />
-            <XAxis dataKey="month" fontSize={12} stroke="#475569" />
-            <YAxis fontSize={12} stroke="#475569" />
+            <XAxis dataKey="month" fontSize={12} stroke="#5A606A" />
+            <YAxis fontSize={12} stroke="#5A606A" />
             <Tooltip contentStyle={TOOLTIP_STYLE} />
             <Legend />
             <Area
@@ -74,8 +74,8 @@ export function RevenueTrendChart({
               type="monotone"
               dataKey="previousYearRevenue"
               name="Prior Year"
-              stroke="#11151C"
-              fill="#11151C"
+              stroke="#2A2D32"
+              fill="#2A2D32"
               fillOpacity={0.12}
             />
           </AreaChart>
@@ -100,17 +100,17 @@ export function EnrollmentTrendChart({
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data}>
             <CartesianGrid
-              stroke="#E2E8F0"
+              stroke="#DCDCD5"
               strokeDasharray="3 3"
               vertical={false}
             />
-            <XAxis dataKey="month" fontSize={12} stroke="#475569" />
-            <YAxis fontSize={12} stroke="#475569" allowDecimals={false} />
+            <XAxis dataKey="month" fontSize={12} stroke="#5A606A" />
+            <YAxis fontSize={12} stroke="#5A606A" allowDecimals={false} />
             <Tooltip contentStyle={TOOLTIP_STYLE} />
             <Bar
               dataKey="enrollments"
               name="New Enrollments"
-              fill="#F59E0B"
+              fill="#F2B705"
               radius={[6, 6, 0, 0]}
             />
           </BarChart>
@@ -181,16 +181,16 @@ export function InstructorPerformanceChart({
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={chartData}>
             <CartesianGrid
-              stroke="#E2E8F0"
+              stroke="#DCDCD5"
               strokeDasharray="3 3"
               vertical={false}
             />
-            <XAxis dataKey="name" fontSize={12} stroke="#475569" />
-            <YAxis fontSize={12} stroke="#475569" allowDecimals={false} />
+            <XAxis dataKey="name" fontSize={12} stroke="#5A606A" />
+            <YAxis fontSize={12} stroke="#5A606A" allowDecimals={false} />
             <Tooltip contentStyle={TOOLTIP_STYLE} />
             <Legend />
             <Bar dataKey="Completed" fill="#1E8E5A" radius={[6, 6, 0, 0]} />
-            <Bar dataKey="Upcoming" fill="#F59E0B" radius={[6, 6, 0, 0]} />
+            <Bar dataKey="Upcoming" fill="#F2B705" radius={[6, 6, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </CardContent>
@@ -220,16 +220,16 @@ export function VehicleUtilizationChart({
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={chartData}>
             <CartesianGrid
-              stroke="#E2E8F0"
+              stroke="#DCDCD5"
               strokeDasharray="3 3"
               vertical={false}
             />
-            <XAxis dataKey="reg" fontSize={12} stroke="#475569" />
-            <YAxis fontSize={12} stroke="#475569" domain={[0, 100]} />
+            <XAxis dataKey="reg" fontSize={12} stroke="#5A606A" />
+            <YAxis fontSize={12} stroke="#5A606A" domain={[0, 100]} />
             <Tooltip contentStyle={TOOLTIP_STYLE} />
             <Bar
               dataKey="Utilization"
-              fill="#11151C"
+              fill="#2A2D32"
               radius={[6, 6, 0, 0]}
             />
           </BarChart>

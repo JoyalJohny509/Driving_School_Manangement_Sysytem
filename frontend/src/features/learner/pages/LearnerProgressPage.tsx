@@ -103,7 +103,7 @@ export function LearnerProgressPage() {
                   key={item.area}
                   className="rounded-lg border border-[#168C9A]/45 bg-[#168C9A]/8 p-3 text-xs  "
                 >
-                  <div className="flex items-center gap-1.5 font-semibold text-[#11151C] ">
+                  <div className="flex items-center gap-1.5 font-semibold text-[#2A2D32] ">
                     <AlertCircle className="size-3.5" />
                     <span>
                       {item.area} ({item.score.toFixed(1)}/5)
@@ -157,7 +157,7 @@ export function LearnerProgressPage() {
                     )}
                   </div>
                   {lesson.rating !== undefined && (
-                    <div className="inline-flex items-center gap-1 self-start rounded-md bg-[#F6F8FA] px-2.5 py-1 font-semibold text-[#11151C]  sm:self-center">
+                    <div className="inline-flex items-center gap-1 self-start rounded-md bg-secondary px-2.5 py-1 font-semibold text-foreground sm:self-center">
                       <Star className="size-3.5 fill-current" />
                       {lesson.rating}/5
                     </div>

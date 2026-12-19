@@ -195,7 +195,7 @@ export function EnrollmentsPage() {
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     {item.balance > 0 ? (
-                      <span className="font-medium text-[#11151C] ">
+                      <span className="font-medium text-[#2A2D32] ">
                         ₹{item.balance.toLocaleString('en-IN')}
                       </span>
                     ) : (

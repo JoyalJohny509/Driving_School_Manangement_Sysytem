@@ -281,7 +281,7 @@ export function LearnerProfilePage() {
                     )}
                   </div>
                   {lesson.rating !== undefined && (
-                    <div className="inline-flex items-center gap-1 self-start rounded-md bg-[#F6F8FA] px-2.5 py-1 text-xs font-semibold text-[#11151C]  sm:self-center">
+                    <div className="inline-flex items-center gap-1 self-start rounded-md bg-secondary px-2.5 py-1 text-xs font-semibold text-foreground sm:self-center">
                       <Star className="size-3.5 fill-current" />
                       {lesson.rating}/5
                     </div>

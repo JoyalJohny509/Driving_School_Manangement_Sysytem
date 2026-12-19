@@ -16,8 +16,8 @@ export default defineConfig({
         short_name: 'FirstGear',
         description:
           'Complete Driving School Management System for Office, Learners, Parents, Instructors, and Owners.',
-        theme_color: '#11151C',
-        background_color: '#F6F8FA',
+        theme_color: '#2A2D32',
+        background_color: '#FFFFFF',
         display: 'standalone',
         scope: '/',
         start_url: '/',

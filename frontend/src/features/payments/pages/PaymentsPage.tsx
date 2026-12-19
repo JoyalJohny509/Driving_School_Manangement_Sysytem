@@ -235,7 +235,7 @@ export function PaymentsPage() {
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       {item.remainingBalance > 0 ? (
-                        <span className="font-medium text-[#11151C] ">
+                        <span className="font-medium text-[#2A2D32] ">
                           ₹{item.remainingBalance.toLocaleString('en-IN')}
                         </span>
                       ) : (

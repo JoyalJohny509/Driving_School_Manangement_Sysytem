@@ -234,7 +234,7 @@ export function EnrollmentFormDialog({
                 <span>Paid Now</span>
                 <span>₹{paidAmount.toLocaleString('en-IN')}</span>
               </div>
-              <div className="flex justify-between font-semibold text-[#11151C] ">
+              <div className="flex justify-between font-semibold text-[#2A2D32] ">
                 <span>Remaining Balance</span>
                 <span>₹{balance.toLocaleString('en-IN')}</span>
               </div>

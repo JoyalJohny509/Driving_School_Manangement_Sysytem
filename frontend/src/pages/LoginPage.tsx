@@ -75,11 +75,11 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F6F8FA] text-[#11151C]">
-      {/* Asphalt Top Branding Bar */}
-      <header className="border-b border-[#232A36] bg-[#11151C] px-4 py-4 text-white sm:px-8">
+    <div className="min-h-screen bg-background text-foreground">
+      {/* Clean White Top Branding Bar */}
+      <header className="border-b border-border bg-white px-4 py-4 text-foreground shadow-[0_1px_2px_0_rgba(42,45,50,0.04)] sm:px-8">
         <div className="mx-auto flex max-w-6xl items-center justify-between">
-          <FirstGearLogo tone="light" />
+          <FirstGearLogo tone="dark" />
           <Badge variant="default" className="font-semibold">
             Road-Ready Platform
           </Badge>
@@ -92,16 +92,16 @@ export function LoginPage() {
         {/* Left Brand Showcase */}
         <div className="space-y-6 lg:col-span-6">
           <div className="space-y-3">
-            <p className="font-display text-xs font-extrabold tracking-widest text-[#11151C] uppercase">
+            <p className="font-display text-xs font-extrabold tracking-widest text-[#2A2D32] uppercase">
               FIRSTGEAR DRIVING ACADEMY
             </p>
-            <h1 className="font-display text-3xl font-extrabold tracking-tight text-[#11151C] sm:text-5xl">
+            <h1 className="font-display text-3xl font-extrabold tracking-tight text-[#2A2D32] sm:text-5xl">
               MASTER THE ROAD{' '}
-              <span className="inline-block rounded-lg bg-[#11151C] px-2.5 py-0.5 text-[#F59E0B]">
+              <span className="inline-block rounded-lg bg-[#2A2D32] px-2.5 py-0.5 text-[#F2B705]">
                 WITH CONFIDENCE
               </span>
             </h1>
-            <p className="max-w-xl text-base text-[#475569]">
+            <p className="max-w-xl text-base text-[#5A606A]">
               Unified operations for Office staff, Instructors, Learners,
               Parents, and School Owners — built for safety, smart scheduling,
               and offline reliability.
@@ -109,17 +109,17 @@ export function LoginPage() {
           </div>
 
           {/* Driving Visual Card */}
-          <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+          <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
             <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
               <div className="space-y-2">
                 <Badge variant="default" className="rounded-full px-3 py-0.5">
                   FirstGear Fleet
                 </Badge>
-                <p className="text-sm font-semibold text-[#11151C]">
+                <p className="text-sm font-semibold text-[#2A2D32]">
                   18 Dual-Control Vehicles · Smart Conflict-Free Scheduling ·
                   Offline-Ready Instructor App
                 </p>
-                <div className="flex flex-wrap gap-3 pt-1 text-xs text-[#475569]">
+                <div className="flex flex-wrap gap-3 pt-1 text-xs text-[#5A606A]">
                   <span className="inline-flex items-center gap-1">
                     <CheckCircle2 className="size-3.5 text-[#1E8E5A]" />
                     RTO 30-Day Compliance
@@ -138,7 +138,7 @@ export function LoginPage() {
 
           {/* Quick Role Switcher Pills */}
           <div className="space-y-2">
-            <p className="text-xs font-semibold text-[#11151C]">
+            <p className="text-xs font-semibold text-[#2A2D32]">
               Quick Demo Access (Select any role):
             </p>
             <div className="flex flex-wrap gap-2">
@@ -148,11 +148,11 @@ export function LoginPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="border-[#E2E8F0] bg-white text-[#11151C] hover:border-[#168C9A] hover:bg-[#E6F4F6]"
+                  className="border-border bg-card text-foreground hover:border-primary hover:bg-secondary"
                   onClick={() => loginAsRole(roleKey)}
                 >
                   {ROLE_CONFIG[roleKey].label}
-                  <ArrowRight className="size-3.5 text-[#11151C]" />
+                  <ArrowRight className="size-3.5 text-[#2A2D32]" />
                 </Button>
               ))}
             </div>
@@ -161,9 +161,9 @@ export function LoginPage() {
 
         {/* Right Login Card */}
         <div className="lg:col-span-6">
-          <Card className="mx-auto w-full max-w-md border-[#E2E8F0] bg-white shadow-md">
-            <CardHeader className="space-y-1.5 border-b border-[#E2E8F0] pb-4">
-              <CardTitle className="text-2xl font-bold text-[#11151C]">
+          <Card className="mx-auto w-full max-w-md border-border bg-card shadow-md">
+            <CardHeader className="space-y-1.5 border-b border-border pb-4">
+              <CardTitle className="text-2xl font-bold text-[#2A2D32]">
                 Sign In
               </CardTitle>
               <CardDescription>
@@ -192,7 +192,7 @@ export function LoginPage() {
                 <div className="space-y-1.5">
                   <Label htmlFor="login-email">Email Address</Label>
                   <div className="relative overflow-x-clip">
-                    <Mail className="pointer-events-none absolute top-2.5 left-3 size-4 text-[#475569]" />
+                    <Mail className="pointer-events-none absolute top-2.5 left-3 size-4 text-[#5A606A]" />
                     <Input
                       id="login-email"
                       type="email"
@@ -212,7 +212,7 @@ export function LoginPage() {
                 <div className="space-y-1.5">
                   <Label htmlFor="login-password">Password</Label>
                   <div className="relative overflow-x-clip">
-                    <Lock className="pointer-events-none absolute top-2.5 left-3 size-4 text-[#475569]" />
+                    <Lock className="pointer-events-none absolute top-2.5 left-3 size-4 text-[#5A606A]" />
                     <Input
                       id="login-password"
                       type={showPassword ? 'text' : 'password'}
@@ -224,7 +224,7 @@ export function LoginPage() {
                     <button
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
-                      className="absolute top-2.5 right-3 text-[#475569] hover:text-[#11151C]"
+                      className="absolute top-2.5 right-3 text-[#5A606A] hover:text-[#2A2D32]"
                       aria-label={
                         showPassword ? 'Hide password' : 'Show password'
                       }
@@ -244,15 +244,15 @@ export function LoginPage() {
                 </div>
 
                 <div className="flex items-center justify-between text-xs">
-                  <label className="flex items-center gap-2 text-[#475569]">
+                  <label className="flex items-center gap-2 text-[#5A606A]">
                     <input
                       type="checkbox"
-                      className="size-4 rounded border-[#E2E8F0] accent-[#168C9A]"
+                      className="size-4 rounded border-input accent-primary"
                       {...register('rememberMe')}
                     />
                     <span>Remember me</span>
                   </label>
-                  <span className="font-medium text-[#11151C]">
+                  <span className="font-medium text-[#2A2D32]">
                     Demo Auth Mode
                   </span>
                 </div>
@@ -272,7 +272,7 @@ export function LoginPage() {
                   <ArrowRight className="size-4" />
                 </Button>
 
-                <p className="flex items-center justify-center gap-1.5 pt-1 text-[11px] text-[#475569]">
+                <p className="flex items-center justify-center gap-1.5 pt-1 text-[11px] text-[#5A606A]">
                   <ShieldCheck className="size-3.5 text-[#1E8E5A]" />
                   Role-guarded routes; backend JWT validation pending FastAPI
                   auth router.

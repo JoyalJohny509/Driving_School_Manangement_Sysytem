@@ -15,16 +15,16 @@ export function FirstGearLogo({
     <div className={cn('flex items-center gap-2.5', className)}>
       <div
         className={cn(
-          'flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-black ring-1 ring-white/15',
-          compact ? 'size-9' : 'size-11'
+          'flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#2A2D32] ring-1 ring-border',
+          compact ? 'size-11' : 'size-14'
         )}
       >
         <img
           src="/firstgear-logo.jpg"
           alt="FirstGear Driving School"
-          width={44}
-          height={44}
-          className="h-full w-full scale-110 object-contain"
+          width={56}
+          height={56}
+          className="h-full w-full scale-110 object-contain opacity-100"
         />
       </div>
 
@@ -33,15 +33,15 @@ export function FirstGearLogo({
           <p
             className={cn(
               'truncate font-display text-sm font-bold tracking-tight',
-              tone === 'light' ? 'text-white' : 'text-[#11151C]'
+              tone === 'light' ? 'text-white' : 'text-foreground'
             )}
           >
-            FIRST<span className="text-[#F59E0B]">GEAR</span>
+            FIRST<span className="text-[#F2B705]">GEAR</span>
           </p>
           <p
             className={cn(
               'truncate text-[10px] font-medium tracking-wider uppercase',
-              tone === 'light' ? 'text-[#F8FAFC]/75' : 'text-[#475569]'
+              tone === 'light' ? 'text-sidebar-foreground/75' : 'text-muted-foreground'
             )}
           >
             Driving School

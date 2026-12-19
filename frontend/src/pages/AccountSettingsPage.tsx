@@ -96,7 +96,7 @@ export function AccountSettingsPage() {
 
             <div className="flex items-center justify-between rounded-xl border p-3 text-xs">
               <span className="inline-flex items-center gap-1.5">
-                <Wifi className="size-4 text-[#11151C]" />
+                <Wifi className="size-4 text-[#2A2D32]" />
                 {isOnline ? 'Online' : 'Offline'} · {pendingCount} queued
                 note(s)
               </span>

@@ -11,11 +11,11 @@ interface StatCardProps {
 }
 
 const TONE_STYLES: Record<NonNullable<StatCardProps['tone']>, string> = {
-  primary: 'bg-[#168C9A]/15 text-[#11151C] border border-[#168C9A]/45',
-  success: 'bg-[#1E8E5A]/12 text-[#1E8E5A] border border-[#1E8E5A]/30',
-  warning: 'bg-[#D32F2F]/12 text-[#D32F2F] border border-[#D32F2F]/30',
-  neutral: 'bg-[#EEF2F6] text-[#11151C] border border-[#E2E8F0]',
-  licence: 'bg-[#168C9A]/12 text-[#168C9A] border border-[#168C9A]/30',
+  primary: 'bg-primary/12 text-primary border border-primary/30',
+  success: 'bg-success/12 text-success border border-success/30',
+  warning: 'bg-destructive/12 text-destructive border border-destructive/30',
+  neutral: 'bg-secondary text-foreground border border-border',
+  licence: 'bg-licence/12 text-licence border border-licence/30',
 }
 
 export function StatCard({
@@ -26,11 +26,11 @@ export function StatCard({
   tone = 'primary',
 }: StatCardProps) {
   return (
-    <Card className="bg-white py-5 transition-colors hover:border-[#168C9A]">
+    <Card className="bg-card py-5 transition-colors hover:border-primary/60">
       <CardContent className="flex items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
           <p className="text-xs font-medium text-muted-foreground">{title}</p>
-          <p className="font-display text-2xl font-bold tracking-tight text-[#11151C] sm:text-3xl">
+          <p className="font-display text-2xl font-bold tracking-tight tabular-nums text-foreground sm:text-3xl">
             {value}
           </p>
           <p className="truncate text-xs text-muted-foreground">{subtitle}</p>

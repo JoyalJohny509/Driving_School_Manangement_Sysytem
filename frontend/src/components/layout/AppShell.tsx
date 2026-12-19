@@ -81,15 +81,15 @@ export function AppShell() {
   }
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-[#11151C] text-[#F8FAFC]">
+    <div className="flex h-full flex-col bg-white text-[#2A2D32]">
       {/* Brand */}
       <div className="flex h-16 items-center justify-between px-4">
-        <FirstGearLogo compact={collapsed} tone="light" />
+        <FirstGearLogo compact={collapsed} tone="dark" />
         <Button
           variant="ghost"
           size="icon"
           onClick={() => setCollapsed((prev) => !prev)}
-          className="hidden size-8 text-[#F8FAFC]/75 hover:bg-[#1C222D] hover:text-white lg:inline-flex"
+          className="hidden size-8 text-[#5A606A] hover:bg-[#F4F4F1] hover:text-[#2A2D32] lg:inline-flex"
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
           {collapsed ? (
@@ -102,23 +102,23 @@ export function AppShell() {
           variant="ghost"
           size="icon"
           onClick={() => setMobileOpen(false)}
-          className="size-8 text-[#F8FAFC]/75 hover:bg-[#1C222D] hover:text-white lg:hidden"
+          className="size-8 text-[#5A606A] hover:bg-[#F4F4F1] hover:text-[#2A2D32] lg:hidden"
           aria-label="Close navigation"
         >
           <X className="size-4" />
         </Button>
       </div>
 
-      <Separator className="bg-[#232A36]" />
+      <Separator className="bg-border" />
 
       {/* Active Role Pill */}
       {!collapsed && (
         <div className="px-4 py-3">
-          <div className="rounded-xl border border-[#232A36] bg-[#1C222D] px-3 py-2">
-            <p className="text-[10px] font-semibold tracking-wider text-[#F59E0B] uppercase">
+          <div className="rounded-xl border border-border bg-[#F4F4F1] px-3 py-2">
+            <p className="text-[10px] font-semibold tracking-wider text-[#168C9A] uppercase">
               Active Workspace
             </p>
-            <p className="mt-0.5 text-sm font-semibold text-white">
+            <p className="mt-0.5 text-sm font-semibold text-[#2A2D32]">
               {ROLE_CONFIG[role].label} Portal
             </p>
           </div>
@@ -130,7 +130,7 @@ export function AppShell() {
         {Array.from(new Set(navItems.map((i) => i.group))).map((groupName) => (
           <div key={groupName} className="space-y-1">
             {!collapsed && (
-              <p className="px-3 pb-0.5 text-[10px] font-semibold tracking-wider text-[#F8FAFC]/50 uppercase">
+              <p className="px-3 pb-0.5 text-[10px] font-semibold tracking-wider text-[#5A606A] uppercase">
                 {groupName}
               </p>
             )}
@@ -148,7 +148,7 @@ export function AppShell() {
                         'group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                         isActive
                           ? 'bg-[#168C9A] font-semibold text-white'
-                          : 'text-[#F8FAFC]/85 hover:bg-[#1C222D] hover:text-white',
+                          : 'text-[#2A2D32] hover:bg-[#F4F4F1] hover:text-[#2A2D32]',
                         collapsed && 'justify-center px-2'
                       )
                     }
@@ -173,15 +173,15 @@ export function AppShell() {
       </nav>
 
       {/* Bottom Install PWA & User Summary */}
-      <div className="space-y-2 border-t border-[#232A36] p-3">
+      <div className="space-y-2 border-t border-border p-3">
         {installPrompt && !collapsed && (
           <Button
             variant="secondary"
             size="sm"
             onClick={() => void handleInstallPwa()}
-            className="w-full justify-start gap-2 bg-[#1C222D] text-white hover:bg-[#262E3D]"
+            className="w-full justify-start gap-2 bg-[#F4F4F1] text-[#2A2D32] hover:bg-[#EAEAE5]"
           >
-            <Download className="size-4 text-[#F59E0B]" />
+            <Download className="size-4 text-[#168C9A]" />
             Install App (PWA)
           </Button>
         )}
@@ -191,17 +191,17 @@ export function AppShell() {
             collapsed && 'justify-center px-0'
           )}
         >
-          <Avatar className="size-8 border border-[#168C9A]/50">
+          <Avatar className="size-8 border border-[#168C9A]/30">
             <AvatarFallback className="bg-[#168C9A] text-white">
               {user.avatarInitials}
             </AvatarFallback>
           </Avatar>
           {!collapsed && (
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-white">
+              <p className="truncate text-xs font-semibold text-[#2A2D32]">
                 {user.name}
               </p>
-              <p className="truncate text-[11px] text-[#F8FAFC]/65">
+              <p className="truncate text-[11px] text-[#5A606A]">
                 {user.subtitle}
               </p>
             </div>
@@ -211,7 +211,7 @@ export function AppShell() {
               variant="ghost"
               size="icon"
               onClick={logout}
-              className="size-7 shrink-0 text-[#F8FAFC]/75 hover:bg-[#1C222D] hover:text-white"
+              className="size-7 shrink-0 text-[#5A606A] hover:bg-[#D32F2F]/10 hover:text-[#D32F2F]"
               aria-label="Sign out"
               title="Sign out"
             >
@@ -224,11 +224,11 @@ export function AppShell() {
   )
 
   return (
-    <div className="flex min-h-screen bg-[#F6F8FA] text-[#11151C]">
+    <div className="flex min-h-screen bg-background text-foreground">
       {/* Desktop Sidebar */}
       <aside
         className={cn(
-          'hidden shrink-0 border-r border-[#232A36] transition-all duration-200 lg:block',
+          'hidden shrink-0 border-r border-border transition-all duration-200 lg:block',
           collapsed ? 'w-[72px]' : 'w-64'
         )}
       >
@@ -250,27 +250,27 @@ export function AppShell() {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Asphalt Top Header */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[#232A36] bg-[#11151C] px-4 text-white sm:px-6">
+        {/* Clean White Top Header */}
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-white px-4 text-foreground shadow-[0_1px_2px_0_rgba(42,45,50,0.04)] sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <Button
               variant="outline"
               size="icon"
-              className="border-[#232A36] bg-[#1C222D] text-white hover:bg-[#262E3D] lg:hidden"
+              className="border-border bg-white text-foreground hover:bg-secondary lg:hidden"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation"
             >
               <Menu className="size-4" />
             </Button>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#F8FAFC]/60">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
                 <span>{ROLE_CONFIG[role].label} Portal</span>
                 <span>/</span>
-                <span className="truncate text-[#F59E0B]">
+                <span className="truncate font-semibold text-primary">
                   {activeNav?.title ?? 'Dashboard'}
                 </span>
               </div>
-              <h1 className="truncate font-display text-base font-bold tracking-tight text-white sm:text-lg">
+              <h1 className="truncate font-display text-base font-bold tracking-tight text-foreground sm:text-lg">
                 {activeNav?.title ?? 'Dashboard'}
               </h1>
             </div>
@@ -285,15 +285,15 @@ export function AppShell() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="gap-1.5 border-[#232A36] bg-[#1C222D] text-white hover:bg-[#262E3D] hover:text-white"
+                  className="gap-1.5 border-border bg-white text-foreground hover:bg-secondary"
                 >
-                  <span className="hidden text-[#F8FAFC]/70 sm:inline">
+                  <span className="hidden text-muted-foreground sm:inline">
                     Role:
                   </span>
-                  <span className="font-semibold text-[#F59E0B]">
+                  <span className="font-semibold text-primary">
                     {ROLE_CONFIG[role].label}
                   </span>
-                  <ChevronDown className="size-3.5 text-[#F8FAFC]/70" />
+                  <ChevronDown className="size-3.5 text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
@@ -330,7 +330,7 @@ export function AppShell() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="rounded-full hover:bg-[#1C222D]"
+                  className="rounded-full hover:bg-secondary"
                   aria-label="Open profile menu"
                 >
                   <Avatar className="size-8 border border-[#168C9A]/50">
