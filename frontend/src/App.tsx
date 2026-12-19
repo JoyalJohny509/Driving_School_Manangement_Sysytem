@@ -12,6 +12,18 @@ import { ROLE_CONFIG } from '@/types/roles'
 const LoginPage = lazy(() =>
   import('@/pages/LoginPage').then((m) => ({ default: m.LoginPage }))
 )
+const SignupPage = lazy(() =>
+  import('@/pages/SignupPage').then((m) => ({ default: m.SignupPage }))
+)
+const TrackProgressPage = lazy(() =>
+  import('@/pages/TrackProgressPage').then((m) => ({ default: m.TrackProgressPage }))
+)
+const SharedProgressTokenPage = lazy(() =>
+  import('@/pages/SharedProgressTokenPage').then((m) => ({ default: m.SharedProgressTokenPage }))
+)
+const UsersRolesPage = lazy(() =>
+  import('@/features/admin/pages/UsersRolesPage').then((m) => ({ default: m.UsersRolesPage }))
+)
 const RoleDashboardPage = lazy(() =>
   import('@/pages/RoleDashboardPage').then((m) => ({
     default: m.RoleDashboardPage,
@@ -163,6 +175,9 @@ function RoleRoutes() {
     <Suspense fallback={<LoadingState rows={4} />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/signup" element={<SignupPage />} />
+        <Route path="/track" element={<TrackProgressPage />} />
+        <Route path="/progress/shared/:token" element={<SharedProgressTokenPage />} />
         {/* Public read-only guardian progress link */}
         <Route path="/progress/:learnerId" element={<SharedProgressPage />} />
 
@@ -236,6 +251,7 @@ function RoleRoutes() {
             />
             <Route path="/owner/dues" element={<OwnerReportsPage />} />
             <Route path="/owner/reports" element={<OwnerReportsPage />} />
+            <Route path="/owner/users" element={<UsersRolesPage />} />
           </Route>
 
           <Route path="*" element={<HomeRedirect />} />

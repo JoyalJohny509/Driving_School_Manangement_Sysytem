@@ -14,6 +14,7 @@ import {
   Receipt,
   TrendingUp,
   UserCheck,
+  UserCog,
   UserPlus,
   Users,
   type LucideIcon,
@@ -158,6 +159,30 @@ export const ROLE_NAVIGATION: Record<UserRole, NavItem[]> = {
       path: '/owner/performance',
       icon: FileText,
       description: 'First-try RTO pass rate and enquiry conversion',
+    },
+    {
+      title: 'Users & Roles',
+      path: '/owner/users',
+      icon: UserCog,
+      description: 'Create staff accounts, assign roles & manage access',
+    },
+    {
+      title: 'Office Workspace',
+      path: '/office',
+      icon: LayoutDashboard,
+      description: 'Switch to front-desk operations (owner bypass)',
+    },
+    {
+      title: 'Scheduling',
+      path: '/office/schedule',
+      icon: CalendarClock,
+      description: '6 AM–8 PM slots with automatic conflict prevention',
+    },
+    {
+      title: 'Fleet & Fines',
+      path: '/office/vehicles',
+      icon: Car,
+      description: 'Vehicles, breakdown reassignment & fine driver tracer',
     },
   ],
 }
