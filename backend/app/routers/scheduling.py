@@ -1,0 +1,442 @@
+from datetime import date, datetime, time, timedelta
+from typing import Literal
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.core.errors import AppError
+from app.core.security import get_current_user, require_role
+from app.schemas.scheduling import LessonCreate, LessonReassignRequest, LessonStatusUpdate
+
+router = APIRouter(tags=["Scheduling & Lessons"])
+
+IST = ZoneInfo("Asia/Kolkata")
+DURATION_MAP = {"car": timedelta(minutes=45), "scooter": timedelta(minutes=30)}
+
+
+def _normalize_ist(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=IST)
+    return dt.astimezone(IST)
+
+
+def _validate_ist_window(start_ist: datetime, end_ist: datetime) -> None:
+    if start_ist.date() != end_ist.date():
+        raise AppError("INVALID_SLOT", "Lesson cannot cross midnight IST", status_code=400)
+    if start_ist.time() < time(6, 0) or end_ist.time() > time(20, 0):
+        raise AppError(
+            "OUTSIDE_OPERATING_HOURS",
+            "Lessons must be scheduled between 06:00 and 20:00 IST",
+            status_code=400,
+        )
+
+
+def _handle_slot_integrity_error(err: IntegrityError) -> None:
+    msg = str(err.orig)
+    if "no_instructor_overlap" in msg:
+        raise AppError(
+            "INSTRUCTOR_CONFLICT",
+            "Instructor is already booked for this time slot",
+            status_code=409,
+        )
+    if "no_vehicle_overlap" in msg:
+        raise AppError(
+            "VEHICLE_CONFLICT",
+            "Vehicle is already booked for this time slot",
+            status_code=409,
+        )
+    if "lessons_slot_within_ist_hours" in msg:
+        raise AppError(
+            "OUTSIDE_OPERATING_HOURS",
+            "Lessons must be scheduled between 06:00 and 20:00 IST",
+            status_code=400,
+        )
+    raise AppError("BOOKING_CONFLICT", "Could not save lesson due to a database constraint", status_code=409)
+
+
+def _serialize_lesson(row: dict) -> dict:
+    return {
+        "id": str(row["id"]),
+        "enrollment_id": str(row["enrollment_id"]) if row["enrollment_id"] else None,
+        "learner_id": str(row["learner_id"]),
+        "learner_name": row.get("learner_name"),
+        "instructor_id": str(row["instructor_id"]),
+        "instructor_name": row.get("instructor_name"),
+        "vehicle_id": str(row["vehicle_id"]),
+        "vehicle_reg": row.get("vehicle_reg"),
+        "vehicle_kind": str(row["vehicle_kind"]),
+        "start_time": row["start_time"].astimezone(IST).isoformat(),
+        "end_time": row["end_time"].astimezone(IST).isoformat(),
+        "status": str(row["status"]),
+        "home_pickup": row["home_pickup"],
+        "is_extra_lesson": row["is_extra_lesson"],
+        "created_at": row["created_at"].isoformat(),
+    }
+
+
+@router.get("/slots")
+async def get_available_slots(
+    slot_date: date = Query(..., alias="date", description="Date in YYYY-MM-DD (IST)"),
+    vehicle_kind: Literal["car", "scooter"] = Query("car"),
+    instructor_id: UUID | None = Query(None),
+    vehicle_id: UUID | None = Query(None),
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(get_current_user),
+):
+    duration = DURATION_MAP[vehicle_kind]
+    day_start = datetime.combine(slot_date, time(6, 0), tzinfo=IST)
+    day_end = datetime.combine(slot_date, time(20, 0), tzinfo=IST)
+
+    # Fetch available instructors
+    inst_sql = "SELECT id, full_name, shift_start, shift_end FROM instructors WHERE is_available = true"
+    inst_params: dict = {}
+    if instructor_id:
+        inst_sql += " AND id = :instructor_id"
+        inst_params["instructor_id"] = str(instructor_id)
+    inst_sql += " ORDER BY full_name"
+    instructors = (await db.execute(text(inst_sql), inst_params)).mappings().all()
+
+    # Fetch available vehicles of requested kind
+    veh_sql = """
+        SELECT id, reg_number, model
+        FROM vehicles
+        WHERE is_available = true AND vehicle_kind = :vehicle_kind
+    """
+    veh_params: dict = {"vehicle_kind": vehicle_kind}
+    if vehicle_id:
+        veh_sql += " AND id = :vehicle_id"
+        veh_params["vehicle_id"] = str(vehicle_id)
+    veh_sql += " ORDER BY reg_number"
+    vehicles = (await db.execute(text(veh_sql), veh_params)).mappings().all()
+
+    # Fetch active bookings overlapping this IST day
+    booked = (
+        await db.execute(
+            text(
+                """
+                SELECT instructor_id, vehicle_id, lower(slot) AS start_time, upper(slot) AS end_time
+                FROM lessons
+                WHERE status IN ('scheduled', 'reassigned')
+                  AND slot && tstzrange(:day_start, :day_end, '[)')
+                """
+            ),
+            {"day_start": day_start, "day_end": day_end},
+        )
+    ).mappings().all()
+
+    slots = []
+    cursor = day_start
+    while cursor + duration <= day_end:
+        slot_start = cursor
+        slot_end = cursor + duration
+
+        busy_instructors = {
+            str(b["instructor_id"])
+            for b in booked
+            if b["start_time"] < slot_end and b["end_time"] > slot_start
+        }
+        busy_vehicles = {
+            str(b["vehicle_id"])
+            for b in booked
+            if b["start_time"] < slot_end and b["end_time"] > slot_start
+        }
+
+        free_instructors = [
+            {"id": str(i["id"]), "full_name": i["full_name"]}
+            for i in instructors
+            if str(i["id"]) not in busy_instructors
+            and i["shift_start"] <= slot_start.time()
+            and i["shift_end"] >= slot_end.time()
+        ]
+        free_vehicles = [
+            {"id": str(v["id"]), "reg_number": v["reg_number"], "model": v["model"]}
+            for v in vehicles
+            if str(v["id"]) not in busy_vehicles
+        ]
+
+        if free_instructors and free_vehicles:
+            slots.append(
+                {
+                    "start_time": slot_start.isoformat(),
+                    "end_time": slot_end.isoformat(),
+                    "available_instructors": free_instructors,
+                    "available_vehicles": free_vehicles,
+                }
+            )
+        cursor += duration
+
+    return {
+        "date": slot_date.isoformat(),
+        "vehicle_kind": vehicle_kind,
+        "duration_minutes": int(duration.total_seconds() // 60),
+        "total_open_slots": len(slots),
+        "slots": slots,
+    }
+
+
+@router.get("/lessons")
+async def list_lessons(
+    slot_date: date | None = Query(None, alias="date"),
+    instructor_id: UUID | None = Query(None),
+    vehicle_id: UUID | None = Query(None),
+    learner_id: UUID | None = Query(None),
+    status: str | None = Query(None),
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(get_current_user),
+):
+    conditions = ["1=1"]
+    params: dict = {}
+
+    if slot_date:
+        day_start = datetime.combine(slot_date, time(0, 0), tzinfo=IST)
+        day_end = day_start + timedelta(days=1)
+        conditions.append("l.slot && tstzrange(:day_start, :day_end, '[)')")
+        params["day_start"] = day_start
+        params["day_end"] = day_end
+    if instructor_id:
+        conditions.append("l.instructor_id = :instructor_id")
+        params["instructor_id"] = str(instructor_id)
+    if vehicle_id:
+        conditions.append("l.vehicle_id = :vehicle_id")
+        params["vehicle_id"] = str(vehicle_id)
+    if learner_id:
+        conditions.append("l.learner_id = :learner_id")
+        params["learner_id"] = str(learner_id)
+    if status:
+        conditions.append("l.status = :status")
+        params["status"] = status
+
+    where_clause = " AND ".join(conditions)
+    rows = (
+        await db.execute(
+            text(
+                f"""
+                SELECT
+                    l.id, l.enrollment_id, l.learner_id, l.instructor_id, l.vehicle_id,
+                    l.vehicle_kind, lower(l.slot) AS start_time, upper(l.slot) AS end_time,
+                    l.status, l.home_pickup, l.is_extra_lesson, l.created_at,
+                    lr.full_name AS learner_name,
+                    ins.full_name AS instructor_name,
+                    v.reg_number AS vehicle_reg
+                FROM lessons l
+                JOIN learners lr ON lr.id = l.learner_id
+                JOIN instructors ins ON ins.id = l.instructor_id
+                JOIN vehicles v ON v.id = l.vehicle_id
+                WHERE {where_clause}
+                ORDER BY lower(l.slot) ASC
+                LIMIT 200
+                """
+            ),
+            params,
+        )
+    ).mappings().all()
+
+    return {"items": [_serialize_lesson(dict(r)) for r in rows], "count": len(rows)}
+
+
+@router.post("/lessons", status_code=201)
+async def book_lesson(
+    body: LessonCreate,
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_role("owner", "office")),
+):
+    start_ist = _normalize_ist(body.start_time)
+    end_ist = start_ist + DURATION_MAP[body.vehicle_kind]
+    _validate_ist_window(start_ist, end_ist)
+
+    # Verify instructor exists, is available, and slot is inside their shift
+    inst = (
+        await db.execute(
+            text("SELECT id, is_available, shift_start, shift_end FROM instructors WHERE id = :id"),
+            {"id": str(body.instructor_id)},
+        )
+    ).mappings().first()
+    if not inst:
+        raise AppError("NOT_FOUND", "Instructor not found", status_code=404)
+    if not inst["is_available"]:
+        raise AppError("INSTRUCTOR_UNAVAILABLE", "Instructor is currently marked unavailable", status_code=400)
+    if not (inst["shift_start"] <= start_ist.time() and inst["shift_end"] >= end_ist.time()):
+        raise AppError("OUTSIDE_SHIFT", "Requested slot is outside the instructor's shift hours", status_code=400)
+
+    # Verify vehicle exists, is available, and matches vehicle_kind
+    veh = (
+        await db.execute(
+            text("SELECT id, is_available, vehicle_kind FROM vehicles WHERE id = :id"),
+            {"id": str(body.vehicle_id)},
+        )
+    ).mappings().first()
+    if not veh:
+        raise AppError("NOT_FOUND", "Vehicle not found", status_code=404)
+    if not veh["is_available"]:
+        raise AppError("VEHICLE_UNAVAILABLE", "Vehicle is currently marked unavailable", status_code=400)
+    if str(veh["vehicle_kind"]) != body.vehicle_kind:
+        raise AppError(
+            "VEHICLE_KIND_MISMATCH",
+            f"Selected vehicle is a {veh['vehicle_kind']}, not a {body.vehicle_kind}",
+            status_code=400,
+        )
+
+    # Verify enrollment has remaining lessons (unless extra lesson)
+    if body.enrollment_id and not body.is_extra_lesson:
+        enr = (
+            await db.execute(
+                text("SELECT id, learner_id, lessons_remaining, status FROM enrollments WHERE id = :id"),
+                {"id": str(body.enrollment_id)},
+            )
+        ).mappings().first()
+        if not enr:
+            raise AppError("NOT_FOUND", "Enrollment not found", status_code=404)
+        if str(enr["learner_id"]) != str(body.learner_id):
+            raise AppError("ENROLLMENT_MISMATCH", "Enrollment does not belong to this learner", status_code=400)
+        if enr["lessons_remaining"] <= 0:
+            raise AppError("NO_LESSONS_REMAINING", "Enrollment has 0 lessons remaining", status_code=400)
+
+    try:
+        row = (
+            await db.execute(
+                text(
+                    """
+                    INSERT INTO lessons (
+                        enrollment_id, learner_id, instructor_id, vehicle_id,
+                        vehicle_kind, slot, home_pickup, is_extra_lesson
+                    )
+                    VALUES (
+                        :enrollment_id, :learner_id, :instructor_id, :vehicle_id,
+                        :vehicle_kind, tstzrange(:start_time, :end_time, '[)'), :home_pickup, :is_extra_lesson
+                    )
+                    RETURNING
+                        id, enrollment_id, learner_id, instructor_id, vehicle_id,
+                        vehicle_kind, lower(slot) AS start_time, upper(slot) AS end_time,
+                        status, home_pickup, is_extra_lesson, created_at
+                    """
+                ),
+                {
+                    "enrollment_id": str(body.enrollment_id) if body.enrollment_id else None,
+                    "learner_id": str(body.learner_id),
+                    "instructor_id": str(body.instructor_id),
+                    "vehicle_id": str(body.vehicle_id),
+                    "vehicle_kind": body.vehicle_kind,
+                    "start_time": start_ist,
+                    "end_time": end_ist,
+                    "home_pickup": body.home_pickup,
+                    "is_extra_lesson": body.is_extra_lesson,
+                },
+            )
+        ).mappings().one()
+        await db.commit()
+    except IntegrityError as err:
+        await db.rollback()
+        _handle_slot_integrity_error(err)
+
+    return _serialize_lesson(dict(row))
+
+
+@router.patch("/lessons/{lesson_id}/status")
+async def update_lesson_status(
+    lesson_id: UUID,
+    body: LessonStatusUpdate,
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_role("owner", "office", "instructor")),
+):
+    try:
+        row = (
+            await db.execute(
+                text(
+                    """
+                    UPDATE lessons
+                    SET status = :status
+                    WHERE id = :id
+                    RETURNING
+                        id, enrollment_id, learner_id, instructor_id, vehicle_id,
+                        vehicle_kind, lower(slot) AS start_time, upper(slot) AS end_time,
+                        status, home_pickup, is_extra_lesson, created_at
+                    """
+                ),
+                {"id": str(lesson_id), "status": body.status},
+            )
+        ).mappings().first()
+        if not row:
+            raise AppError("NOT_FOUND", "Lesson not found", status_code=404)
+        await db.commit()
+    except IntegrityError as err:
+        await db.rollback()
+        _handle_slot_integrity_error(err)
+
+    return _serialize_lesson(dict(row))
+
+
+@router.post("/lessons/{lesson_id}/reassign")
+async def reassign_lesson(
+    lesson_id: UUID,
+    body: LessonReassignRequest,
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_role("owner", "office")),
+):
+    existing = (
+        await db.execute(
+            text(
+                """
+                SELECT id, instructor_id, vehicle_id, vehicle_kind,
+                       lower(slot) AS start_time, upper(slot) AS end_time, status
+                FROM lessons
+                WHERE id = :id
+                """
+            ),
+            {"id": str(lesson_id)},
+        )
+    ).mappings().first()
+
+    if not existing:
+        raise AppError("NOT_FOUND", "Lesson not found", status_code=404)
+    if str(existing["status"]) in ("completed", "cancelled"):
+        raise AppError("INVALID_STATE", f"Cannot reassign a {existing['status']} lesson", status_code=400)
+
+    new_instructor_id = str(body.instructor_id) if body.instructor_id else str(existing["instructor_id"])
+    new_vehicle_id = str(body.vehicle_id) if body.vehicle_id else str(existing["vehicle_id"])
+    vehicle_kind = str(existing["vehicle_kind"])
+
+    if body.start_time:
+        start_ist = _normalize_ist(body.start_time)
+        end_ist = start_ist + DURATION_MAP[vehicle_kind]
+        _validate_ist_window(start_ist, end_ist)
+    else:
+        start_ist = existing["start_time"].astimezone(IST)
+        end_ist = existing["end_time"].astimezone(IST)
+
+    try:
+        row = (
+            await db.execute(
+                text(
+                    """
+                    UPDATE lessons
+                    SET instructor_id = :instructor_id,
+                        vehicle_id = :vehicle_id,
+                        slot = tstzrange(:start_time, :end_time, '[)'),
+                        status = 'reassigned'
+                    WHERE id = :id
+                    RETURNING
+                        id, enrollment_id, learner_id, instructor_id, vehicle_id,
+                        vehicle_kind, lower(slot) AS start_time, upper(slot) AS end_time,
+                        status, home_pickup, is_extra_lesson, created_at
+                    """
+                ),
+                {
+                    "id": str(lesson_id),
+                    "instructor_id": new_instructor_id,
+                    "vehicle_id": new_vehicle_id,
+                    "start_time": start_ist,
+                    "end_time": end_ist,
+                },
+            )
+        ).mappings().one()
+        await db.commit()
+    except IntegrityError as err:
+        await db.rollback()
+        _handle_slot_integrity_error(err)
+
+    return _serialize_lesson(dict(row))
