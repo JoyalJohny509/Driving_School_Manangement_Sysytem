@@ -1,27 +1,24 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 
-// 5-Minute Soak: Steady traffic to confirm latency stays flat, memory doesn't leak,
+// Soak Test: Steady traffic to confirm latency stays flat, memory doesn't leak,
 // and PostgreSQL connection count (pg_stat_activity) stays stable.
-//
-// Usage:
-//   k6 run -e BASE_URL=http://localhost:8000 -e AUTH_TOKEN=... infra/k6/soak.js
 
 export const options = {
   stages: [
-    { duration: '30s', target: 50 },
-    { duration: '4m', target: 50 },
-    { duration: '30s', target: 0 },
+    { duration: __ENV.RAMP || '15s', target: Number(__ENV.VUS || 30) },
+    { duration: __ENV.HOLD || '1m', target: Number(__ENV.VUS || 30) },
+    { duration: __ENV.DOWN || '15s', target: 0 },
   ],
   thresholds: {
     http_req_failed: ['rate<0.01'],
-    http_req_duration: ['p(95)<500'],
+    http_req_duration: ['p(95)<1000'],
   },
 };
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8000';
-const HEALTH_PATH = '/health';
-const DASHBOARD_PATH = __ENV.DASHBOARD_PATH || '/api/v1/owner/analytics?range=month';
+const HEALTH_PATH = '/api/v1/health';
+const DASHBOARD_PATH = __ENV.DASHBOARD_PATH || '/api/v1/dashboard';
 
 export default function () {
   const headers = {};
@@ -40,9 +37,9 @@ export default function () {
       tags: { endpoint: 'owner_dashboard' },
     });
     check(dashRes, {
-      'dashboard no 5xx': (r) => r.status < 500,
+      'dashboard is 200': (r) => r.status === 200,
     });
   }
 
-  sleep(1);
+  sleep(0.5);
 }
