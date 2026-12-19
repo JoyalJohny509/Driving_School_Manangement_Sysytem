@@ -9,8 +9,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.errors import AppError
-from app.core.security import get_current_user, require_role
+from app.core.errors import AppError, get_sqlstate
+from app.core.security import get_current_user, require_roles
 from app.services.audit import log_audit
 from app.services.notifications import notify
 from app.schemas.fleet import (
@@ -85,14 +85,17 @@ async def list_instructors(
     _: dict = Depends(get_current_user),
 ):
     sql = """
-        SELECT id, user_id, full_name, phone, gender, shift_start, shift_end, hourly_rate, is_available
-        FROM instructors
+        SELECT ip.user_id AS id, ip.user_id, u.full_name, u.phone,
+               ip.gender, ip.shift_start, ip.shift_end, ip.hourly_rate, ip.is_available
+        FROM instructor_profiles ip
+        JOIN users u ON u.id = ip.user_id
+        WHERE u.is_active = true
     """
     params: dict = {}
     if is_available is not None:
-        sql += " WHERE is_available = :is_available"
+        sql += " AND ip.is_available = :is_available"
         params["is_available"] = is_available
-    sql += " ORDER BY full_name ASC"
+    sql += " ORDER BY u.full_name ASC"
 
     rows = (await db.execute(text(sql), params)).mappings().all()
     return {"items": [_serialize_instructor(dict(r)) for r in rows], "count": len(rows)}
@@ -102,40 +105,54 @@ async def list_instructors(
 async def create_instructor(
     body: InstructorCreate,
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office")),
+    current_user: dict = Depends(require_roles("owner", "office")),
 ):
+    phone = body.phone.strip()
     try:
-        row = (
+        if body.user_id:
+            uid = str(body.user_id)
+            u_row = (await db.execute(text("SELECT id, full_name, phone FROM users WHERE id = :id"), {"id": uid})).mappings().first()
+            if not u_row:
+                raise AppError("NOT_FOUND", "Referenced user not found", status_code=404, field="user_id")
+            full_name, phone = u_row["full_name"], u_row["phone"]
+        else:
+            existing = (await db.execute(text("SELECT id, full_name, phone FROM users WHERE phone = :phone LIMIT 1"), {"phone": phone})).mappings().first()
+            if existing:
+                uid, full_name, phone = str(existing["id"]), existing["full_name"], existing["phone"]
+            else:
+                u_new = (
+                    await db.execute(
+                        text("INSERT INTO users (full_name, phone, email, password_hash, is_active) VALUES (:full_name, :phone, NULL, NULL, TRUE) RETURNING id, full_name, phone"),
+                        {"full_name": body.full_name.strip(), "phone": phone},
+                    )
+                ).mappings().one()
+                uid, full_name, phone = str(u_new["id"]), u_new["full_name"], u_new["phone"]
+
+        role_id = (await db.execute(text("SELECT id FROM roles WHERE name = 'instructor' LIMIT 1"))).scalar_one()
+        await db.execute(
+            text("INSERT INTO user_roles (user_id, role_id, assigned_by) VALUES (:user_id, :role_id, :assigned_by) ON CONFLICT (user_id, role_id) DO NOTHING"),
+            {"user_id": uid, "role_id": role_id, "assigned_by": str(current_user["id"])},
+        )
+        ip_row = (
             await db.execute(
                 text(
                     """
-                    INSERT INTO instructors (
-                        user_id, full_name, phone, gender, shift_start, shift_end, hourly_rate, is_available
-                    )
-                    VALUES (
-                        :user_id, :full_name, :phone, :gender, :shift_start, :shift_end, :hourly_rate, :is_available
-                    )
-                    RETURNING id, user_id, full_name, phone, gender, shift_start, shift_end, hourly_rate, is_available
+                    INSERT INTO instructor_profiles (user_id, gender, shift_start, shift_end, hourly_rate, is_available)
+                    VALUES (:user_id, :gender, :shift_start, :shift_end, :hourly_rate, :is_available)
+                    RETURNING user_id, gender, shift_start, shift_end, hourly_rate, is_available
                     """
                 ),
-                {
-                    "user_id": str(body.user_id) if body.user_id else None,
-                    "full_name": body.full_name.strip(),
-                    "phone": body.phone.strip(),
-                    "gender": body.gender,
-                    "shift_start": body.shift_start,
-                    "shift_end": body.shift_end,
-                    "hourly_rate": body.hourly_rate,
-                    "is_available": body.is_available,
-                },
+                {"user_id": uid, "gender": body.gender, "shift_start": body.shift_start, "shift_end": body.shift_end, "hourly_rate": body.hourly_rate, "is_available": body.is_available},
             )
         ).mappings().one()
         await db.commit()
-    except IntegrityError:
+    except IntegrityError as err:
         await db.rollback()
-        raise AppError("INVALID_INSTRUCTOR", "Could not create instructor (check user_id or shift)", status_code=400)
+        if get_sqlstate(err) == "23505":
+            raise AppError("DUPLICATE_INSTRUCTOR", "Instructor profile already exists for this user", status_code=409)
+        raise AppError("INVALID_INSTRUCTOR", "Could not create instructor (check user_id or shift)", status_code=422)
 
-    return _serialize_instructor(dict(row))
+    return _serialize_instructor({"id": ip_row["user_id"], "user_id": ip_row["user_id"], "full_name": full_name, "phone": phone, "gender": ip_row["gender"], "shift_start": ip_row["shift_start"], "shift_end": ip_row["shift_end"], "hourly_rate": ip_row["hourly_rate"], "is_available": ip_row["is_available"]})
 
 
 @router.patch("/instructors/{instructor_id}")
@@ -143,27 +160,29 @@ async def update_instructor(
     instructor_id: UUID,
     body: InstructorUpdate,
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office")),
+    _: dict = Depends(require_roles("owner", "office")),
 ):
     updates = body.model_dump(exclude_unset=True)
     if not updates:
         raise AppError("NO_CHANGES", "Provide at least one field to update", status_code=400)
-
-    set_clauses = [f"{col} = :{col}" for col in updates]
-    params = {**updates, "id": str(instructor_id)}
-
+    user_updates = {k: v for k, v in updates.items() if k in ("full_name", "phone")}
+    prof_updates = {k: v for k, v in updates.items() if k not in ("full_name", "phone")}
     try:
+        if user_updates:
+            await db.execute(text(f"UPDATE users SET {', '.join(f'{c} = :{c}' for c in user_updates)} WHERE id = :id"), {**user_updates, "id": str(instructor_id)})
+        if prof_updates:
+            await db.execute(text(f"UPDATE instructor_profiles SET {', '.join(f'{c} = :{c}' for c in prof_updates)} WHERE user_id = :id"), {**prof_updates, "id": str(instructor_id)})
         row = (
             await db.execute(
                 text(
-                    f"""
-                    UPDATE instructors
-                    SET {", ".join(set_clauses)}
-                    WHERE id = :id
-                    RETURNING id, user_id, full_name, phone, gender, shift_start, shift_end, hourly_rate, is_available
+                    """
+                    SELECT ip.user_id AS id, ip.user_id, u.full_name, u.phone,
+                           ip.gender, ip.shift_start, ip.shift_end, ip.hourly_rate, ip.is_available
+                    FROM instructor_profiles ip JOIN users u ON u.id = ip.user_id
+                    WHERE ip.user_id = :id
                     """
                 ),
-                params,
+                {"id": str(instructor_id)},
             )
         ).mappings().first()
         if not row:
@@ -171,8 +190,7 @@ async def update_instructor(
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        raise AppError("INVALID_SHIFT", "shift_end must be greater than shift_start", status_code=400)
-
+        raise AppError("INVALID_SHIFT", "shift_end must be greater than shift_start", status_code=422)
     return _serialize_instructor(dict(row))
 
 
@@ -180,33 +198,36 @@ async def update_instructor(
 async def report_instructor_sick_day(
     instructor_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: dict = Depends(require_role("owner", "office")),
+    current_user: dict = Depends(require_roles("owner", "office")),
 ):
+    updated = (await db.execute(text("UPDATE instructor_profiles SET is_available = false WHERE user_id = :id RETURNING user_id"), {"id": str(instructor_id)})).first()
+    if not updated:
+        raise AppError("NOT_FOUND", "Instructor not found", status_code=404)
+
     instructor = (
         await db.execute(
             text(
                 """
-                UPDATE instructors
-                SET is_available = false
-                WHERE id = :id
-                RETURNING id, user_id, full_name, phone, gender, shift_start, shift_end, hourly_rate, is_available
+                SELECT ip.user_id AS id, ip.user_id, u.full_name, u.phone,
+                       ip.gender, ip.shift_start, ip.shift_end, ip.hourly_rate, ip.is_available
+                FROM instructor_profiles ip JOIN users u ON u.id = ip.user_id
+                WHERE ip.user_id = :id
                 """
             ),
             {"id": str(instructor_id)},
         )
-    ).mappings().first()
-    if not instructor:
-        raise AppError("NOT_FOUND", "Instructor not found", status_code=404)
+    ).mappings().one()
 
     affected = (
         await db.execute(
             text(
                 """
-                SELECT l.id, l.learner_id, l.slot, lr.full_name AS learner_name,
-                       lr.user_id AS learner_user_id, lr.parent_user_id AS parent_user_id,
+                SELECT l.id, l.learner_id, l.slot, lu.full_name AS learner_name,
+                       lp.user_id AS learner_user_id, NULL::uuid AS parent_user_id,
                        lower(l.slot) AS start_time, upper(l.slot) AS end_time, l.status
                 FROM lessons l
-                JOIN learners lr ON lr.id = l.learner_id
+                JOIN learner_profiles lp ON lp.user_id = l.learner_id
+                JOIN users lu ON lu.id = lp.user_id
                 WHERE l.instructor_id = :id
                   AND l.status IN ('scheduled', 'reassigned')
                   AND upper(l.slot) > now()
@@ -217,10 +238,7 @@ async def report_instructor_sick_day(
         )
     ).mappings().all()
 
-    reassigned_items = []
-    unassigned_items = []
-    notifications_sent = 0
-
+    reassigned_items, unassigned_items, notifications_sent = [], [], 0
     for r in affected:
         start_ist = r["start_time"].astimezone(IST)
         end_ist = r["end_time"].astimezone(IST)
@@ -228,28 +246,21 @@ async def report_instructor_sick_day(
             await db.execute(
                 text(
                     """
-                    SELECT i.id, i.full_name
-                    FROM instructors i
-                    WHERE i.is_available = true
-                      AND i.id <> :old_id
-                      AND i.shift_start <= :start_t
-                      AND i.shift_end >= :end_t
+                    SELECT ip.user_id AS id, iu.full_name
+                    FROM instructor_profiles ip JOIN users iu ON iu.id = ip.user_id
+                    WHERE ip.is_available = true AND iu.is_active = true
+                      AND ip.user_id <> :old_id
+                      AND ip.shift_start <= :start_t AND ip.shift_end >= :end_t
                       AND NOT EXISTS (
                           SELECT 1 FROM lessons l2
-                          WHERE l2.instructor_id = i.id
+                          WHERE l2.instructor_id = ip.user_id
                             AND l2.status IN ('scheduled', 'reassigned')
                             AND l2.slot && :slot
                       )
-                    ORDER BY i.full_name ASC
-                    LIMIT 1
+                    ORDER BY iu.full_name ASC LIMIT 1
                     """
                 ),
-                {
-                    "old_id": str(instructor_id),
-                    "start_t": start_ist.time(),
-                    "end_t": end_ist.time(),
-                    "slot": r["slot"],
-                },
+                {"old_id": str(instructor_id), "start_t": start_ist.time(), "end_t": end_ist.time(), "slot": r["slot"]},
             )
         ).mappings().first()
 
@@ -368,7 +379,7 @@ async def list_vehicles(
 async def create_vehicle(
     body: VehicleCreate,
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office")),
+    _: dict = Depends(require_roles("owner", "office")),
 ):
     try:
         row = (
@@ -401,7 +412,7 @@ async def update_vehicle(
     vehicle_id: UUID,
     body: VehicleUpdate,
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office")),
+    _: dict = Depends(require_roles("owner", "office")),
 ):
     updates = body.model_dump(exclude_unset=True)
     if not updates:
@@ -434,7 +445,7 @@ async def update_vehicle(
 async def report_vehicle_breakdown(
     vehicle_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: dict = Depends(require_role("owner", "office", "instructor")),
+    current_user: dict = Depends(require_roles("owner", "office", "instructor")),
 ):
     vehicle = (
         await db.execute(
@@ -457,11 +468,12 @@ async def report_vehicle_breakdown(
         await db.execute(
             text(
                 """
-                SELECT l.id, l.learner_id, l.vehicle_kind, l.slot, lr.full_name AS learner_name,
-                       lr.user_id AS learner_user_id, lr.parent_user_id AS parent_user_id,
+                SELECT l.id, l.learner_id, l.vehicle_kind, l.slot, lu.full_name AS learner_name,
+                       lp.user_id AS learner_user_id, NULL::uuid AS parent_user_id,
                        lower(l.slot) AS start_time, upper(l.slot) AS end_time, l.status
                 FROM lessons l
-                JOIN learners lr ON lr.id = l.learner_id
+                JOIN learner_profiles lp ON lp.user_id = l.learner_id
+                JOIN users lu ON lu.id = lp.user_id
                 WHERE l.vehicle_id = :id
                   AND l.status IN ('scheduled', 'reassigned')
                   AND upper(l.slot) > now()
@@ -667,7 +679,7 @@ async def add_vehicle_document(
     vehicle_id: UUID,
     body: VehicleDocumentCreate,
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office")),
+    _: dict = Depends(require_roles("owner", "office")),
 ):
     exists = (
         await db.execute(text("SELECT 1 FROM vehicles WHERE id = :id"), {"id": str(vehicle_id)})
@@ -736,7 +748,7 @@ async def add_vehicle_cost(
     vehicle_id: UUID,
     body: VehicleCostCreate,
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office")),
+    _: dict = Depends(require_roles("owner", "office")),
 ):
     exists = (
         await db.execute(text("SELECT 1 FROM vehicles WHERE id = :id"), {"id": str(vehicle_id)})

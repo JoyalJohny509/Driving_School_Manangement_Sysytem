@@ -2,18 +2,23 @@ from pydantic import BaseModel, Field
 
 
 class LoginRequest(BaseModel):
-    email: str = Field(..., min_length=3)
+    identifier: str | None = Field(default=None)
+    email: str | None = Field(default=None)
     password: str = Field(..., min_length=1)
 
 
-class UserOut(BaseModel):
-    id: int
-    name: str
-    email: str
-    role: str
+class SignupRequest(BaseModel):
+    role: str = Field(default="learner", description="Public signup allows 'learner' only")
+    full_name: str = Field(..., min_length=1)
+    phone: str = Field(..., min_length=1)
+    email: str | None = Field(default=None)
+    password: str = Field(..., min_length=1)
+    guardian_name: str | None = Field(default=None)
+    guardian_phone: str | None = Field(default=None)
 
 
-class LoginResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    user: UserOut
+class ActivateRequest(BaseModel):
+    phone: str = Field(..., min_length=1)
+    full_name: str = Field(..., min_length=1)
+    password: str = Field(..., min_length=1)
+    email: str | None = Field(default=None)

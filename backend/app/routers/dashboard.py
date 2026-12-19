@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.errors import AppError
-from app.core.security import get_current_user, require_role
+from app.core.security import get_current_user, require_roles
 from app.services.pdf import render_dashboard_pdf
 
 router = APIRouter(tags=["Dashboard"])
@@ -33,7 +33,7 @@ async def get_dashboard(
             text(
                 """
                 SELECT
-                    (SELECT COUNT(*) FROM learners) AS total_learners,
+                    (SELECT COUNT(*) FROM learner_profiles) AS total_learners,
                     (SELECT COUNT(*) FROM enrollments WHERE status = 'active') AS active_enrollments,
                     (SELECT COUNT(*) FROM leads) AS total_leads
                 """
@@ -67,8 +67,8 @@ async def get_dashboard(
                 SELECT
                     (SELECT COUNT(*) FROM vehicles) AS total_vehicles,
                     (SELECT COUNT(*) FROM vehicles WHERE is_available = true) AS available_vehicles,
-                    (SELECT COUNT(*) FROM instructors) AS total_instructors,
-                    (SELECT COUNT(*) FROM instructors WHERE is_available = true) AS available_instructors,
+                    (SELECT COUNT(*) FROM instructor_profiles) AS total_instructors,
+                    (SELECT COUNT(*) FROM instructor_profiles WHERE is_available = true) AS available_instructors,
                     (SELECT COUNT(*) FROM vehicle_documents WHERE expiry_date <= :doc_cutoff) AS expiring_docs_30d
                 """
             ),
@@ -147,7 +147,7 @@ async def get_dashboard(
 async def export_dashboard_pdf(
     period_label: str = Query("All Time", description="Label displayed on the exported report"),
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office")),
+    _: dict = Depends(require_roles("owner", "office")),
 ):
     data = {
         "period_label": period_label,
@@ -185,34 +185,21 @@ async def export_dashboard_pdf(
 @router.get("/dashboard/payroll")
 async def get_instructor_payroll(
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office")),
+    _: dict = Depends(require_roles("owner", "office")),
 ):
     rows = (
         await db.execute(
             text(
                 """
                 SELECT
-                    i.id AS instructor_id,
-                    i.full_name,
-                    i.gender,
-                    i.hourly_rate,
+                    ip.user_id AS instructor_id, iu.full_name, ip.gender, ip.hourly_rate,
                     COUNT(l.id) FILTER (WHERE l.status = 'completed') AS completed_lessons,
-                    COALESCE(
-                        ROUND(
-                            SUM(
-                                CASE WHEN l.status = 'completed'
-                                     THEN EXTRACT(EPOCH FROM (upper(l.slot) - lower(l.slot))) / 3600.0
-                                     ELSE 0
-                                END
-                            )::numeric,
-                            2
-                        ),
-                        0
-                    ) AS hours_taught
-                FROM instructors i
-                LEFT JOIN lessons l ON l.instructor_id = i.id
-                GROUP BY i.id, i.full_name, i.gender, i.hourly_rate
-                ORDER BY hours_taught DESC, i.full_name ASC
+                    COALESCE(ROUND(SUM(CASE WHEN l.status = 'completed' THEN EXTRACT(EPOCH FROM (upper(l.slot) - lower(l.slot))) / 3600.0 ELSE 0 END)::numeric, 2), 0) AS hours_taught
+                FROM instructor_profiles ip
+                JOIN users iu ON iu.id = ip.user_id
+                LEFT JOIN lessons l ON l.instructor_id = ip.user_id
+                GROUP BY ip.user_id, iu.full_name, ip.gender, ip.hourly_rate
+                ORDER BY hours_taught DESC, iu.full_name ASC
                 """
             )
         )
@@ -252,38 +239,23 @@ async def get_learner_dashboard(
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(get_current_user),
 ):
-    role = str(current_user.get("role", ""))
     user_id = str(current_user["id"])
-
-    if role == "parent":
-        learner_row = (
-            await db.execute(
-                text(
-                    """
-                    SELECT id, full_name, phone, address, dob, gender, docs_complete, created_at
-                    FROM learners
-                    WHERE parent_user_id = :uid
-                    ORDER BY created_at ASC
-                    LIMIT 1
-                    """
-                ),
-                {"uid": user_id},
-            )
-        ).mappings().first()
-    else:
-        learner_row = (
-            await db.execute(
-                text(
-                    """
-                    SELECT id, full_name, phone, address, dob, gender, docs_complete, created_at
-                    FROM learners
-                    WHERE user_id = :uid
-                    LIMIT 1
-                    """
-                ),
-                {"uid": user_id},
-            )
-        ).mappings().first()
+    learner_row = (
+        await db.execute(
+            text(
+                """
+                SELECT lp.user_id AS id, u.full_name, u.phone, lp.address, lp.dob, lp.gender,
+                       lp.docs_complete, lp.guardian_name, lp.guardian_phone, lp.progress_code,
+                       lp.share_version, u.created_at
+                FROM learner_profiles lp
+                JOIN users u ON u.id = lp.user_id
+                WHERE lp.user_id = :uid
+                LIMIT 1
+                """
+            ),
+            {"uid": user_id},
+        )
+    ).mappings().first()
 
     if not learner_row:
         raise AppError("NOT_FOUND", "No learner profile linked to this account", status_code=404)
@@ -333,11 +305,12 @@ async def get_learner_dashboard(
                 """
                 SELECT l.id, l.vehicle_kind, lower(l.slot) AS start_time, upper(l.slot) AS end_time,
                        l.status, l.home_pickup, l.is_extra_lesson,
-                       ins.full_name AS instructor_name,
+                       iu.full_name AS instructor_name,
                        v.reg_number AS vehicle_reg,
                        n.skills_practised, n.rating, n.notes AS note_text
                 FROM lessons l
-                JOIN instructors ins ON ins.id = l.instructor_id
+                JOIN instructor_profiles ip ON ip.user_id = l.instructor_id
+                JOIN users iu ON iu.id = ip.user_id
                 JOIN vehicles v ON v.id = l.vehicle_id
                 LEFT JOIN lesson_notes n ON n.lesson_id = l.id
                 WHERE l.learner_id = :lid
@@ -696,17 +669,15 @@ async def list_enrollments(
             text(
                 f"""
                 SELECT
-                    e.id, e.learner_id, lr.full_name AS learner_name, lr.phone AS learner_phone,
-                    lr.address AS pickup_address,
+                    e.id, e.learner_id, u.full_name AS learner_name, u.phone AS learner_phone,
+                    lp.address AS pickup_address,
                     e.course_id, c.name AS course_name, c.vehicle_kind,
                     c.fee_amount, c.rto_fee_amount,
                     e.total_lessons, e.lessons_remaining, e.status, e.enrolled_at,
-                    COALESCE((
-                        SELECT SUM(p.amount) FROM payments p
-                        WHERE p.enrollment_id = e.id AND p.status = 'paid'
-                    ), 0) AS paid_amount
+                    COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.enrollment_id = e.id AND p.status = 'paid'), 0) AS paid_amount
                 FROM enrollments e
-                JOIN learners lr ON lr.id = e.learner_id
+                JOIN learner_profiles lp ON lp.user_id = e.learner_id
+                JOIN users u ON u.id = lp.user_id
                 JOIN courses c ON c.id = e.course_id
                 {where}
                 ORDER BY e.enrolled_at DESC
@@ -742,7 +713,7 @@ async def list_enrollments(
 @router.get("/owner/analytics")
 async def get_owner_analytics(
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office")),
+    _: dict = Depends(require_roles("owner", "office")),
 ):
     today_ist = datetime.now(IST).date()
     day_start = datetime.combine(today_ist, time(0, 0), tzinfo=IST)
@@ -775,12 +746,12 @@ async def get_owner_analytics(
             text(
                 """
                 SELECT
-                    (SELECT COUNT(*) FROM learners) AS total_learners,
+                    (SELECT COUNT(*) FROM learner_profiles) AS total_learners,
                     (SELECT COUNT(*) FROM enrollments WHERE status = 'active') AS active_enrollments,
                     (SELECT COUNT(*) FROM enrollments WHERE status = 'completed') AS completed_enrollments,
                     (SELECT COUNT(*) FROM enrollments WHERE status = 'cancelled') AS cancelled_enrollments,
                     (SELECT COUNT(*) FROM leads WHERE created_at >= :month_start) AS new_leads_month,
-                    (SELECT COUNT(*) FROM instructors) AS total_instructors,
+                    (SELECT COUNT(*) FROM instructor_profiles) AS total_instructors,
                     (SELECT COUNT(*) FROM lessons WHERE slot && tstzrange(:day_start, :day_end, '[)') AND status != 'cancelled') AS todays_lessons,
                     (SELECT COUNT(*) FROM lessons WHERE status = 'completed') AS completed_lessons
                 """
@@ -814,16 +785,16 @@ async def get_owner_analytics(
         await db.execute(
             text(
                 """
-                SELECT
-                    i.id, i.full_name, i.shift_start, i.shift_end, i.is_available,
-                    COUNT(l.id) FILTER (WHERE l.status = 'completed') AS completed_count,
-                    COUNT(l.id) FILTER (WHERE l.status IN ('scheduled', 'reassigned')) AS upcoming_count,
-                    COALESCE(ROUND(AVG(n.rating)::numeric, 1), 0) AS avg_rating
-                FROM instructors i
-                LEFT JOIN lessons l ON l.instructor_id = i.id
+                SELECT ip.user_id AS id, iu.full_name, ip.shift_start, ip.shift_end, ip.is_available,
+                       COUNT(l.id) FILTER (WHERE l.status = 'completed') AS completed_count,
+                       COUNT(l.id) FILTER (WHERE l.status IN ('scheduled', 'reassigned')) AS upcoming_count,
+                       COALESCE(ROUND(AVG(n.rating)::numeric, 1), 0) AS avg_rating
+                FROM instructor_profiles ip
+                JOIN users iu ON iu.id = ip.user_id
+                LEFT JOIN lessons l ON l.instructor_id = ip.user_id
                 LEFT JOIN lesson_notes n ON n.lesson_id = l.id
-                GROUP BY i.id, i.full_name, i.shift_start, i.shift_end, i.is_available
-                ORDER BY completed_count DESC, i.full_name ASC
+                GROUP BY ip.user_id, iu.full_name, ip.shift_start, ip.shift_end, ip.is_available
+                ORDER BY completed_count DESC, iu.full_name ASC
                 """
             )
         )
