@@ -203,10 +203,10 @@ def main() -> None:
             # 2. Courses (4 courses)
             # ----------------------------------------------------------------
             courses_spec = [
-                ("Car Full Course", "car", 20, Decimal("8000.00"), Decimal("1500.00"), Decimal("450.00")),
-                ("Scooter Course", "scooter", 15, Decimal("4500.00"), Decimal("1000.00"), Decimal("350.00")),
-                ("Combo Car+Scooter", None, 30, Decimal("11500.00"), Decimal("2200.00"), Decimal("450.00")),
-                ("Refresher", "car", 6, Decimal("3000.00"), Decimal("0.00"), Decimal("500.00")),
+                ("Car Learner", "car", 20, Decimal("7500.00"), Decimal("0.00"), Decimal("450.00")),
+                ("Two-Wheeler", "scooter", 10, Decimal("3500.00"), Decimal("0.00"), Decimal("450.00")),
+                ("Car + Licence", "car", 20, Decimal("10500.00"), Decimal("1500.00"), Decimal("450.00")),
+                ("Refresher", "car", 1, Decimal("700.00"), Decimal("0.00"), Decimal("700.00")),
             ]
             courses = []
             for name, vkind, total_l, fee, rto, extra in courses_spec:
@@ -425,7 +425,7 @@ def main() -> None:
                         ),
                     )
 
-                # Enrollment (ensure learner 1 gets Car Full Course)
+                # Enrollment (ensure learner 1 gets Car Learner)
                 if i == 0:
                     course = courses[0]
                 else:
@@ -754,7 +754,7 @@ def main() -> None:
                 (office_uid, "lead_followup", "10 new leads are awaiting follow-up callbacks today."),
                 (office_uid, "doc_expiry", "Action needed: renew PUC/Insurance for vehicles expiring soon."),
                 (instructor1_uid, "schedule_update", "Your morning batch for tomorrow is fully booked (06:00–13:00 IST)."),
-                (learner1_uid, "lesson_reminder", "Reminder: Your upcoming Car Full Course lesson is scheduled tomorrow."),
+                (learner1_uid, "lesson_reminder", "Reminder: Your upcoming Car Learner lesson is scheduled tomorrow."),
                 (learner1_uid, "ll_reminder", "Your 30-day Learner's Licence waiting period will complete soon."),
                 (parent1_uid, "progress_update", "Aarav Patel completed 4 lessons with an average rating above 4/5."),
             ]
