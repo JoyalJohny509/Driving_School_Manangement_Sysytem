@@ -1,18 +1,9 @@
-import React, { createContext, useContext, useState } from 'react'
+import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { clearAuthToken } from '@/lib/api/client'
-import { ROLE_CONFIG, type DemoUser, type UserRole } from '@/types/roles'
+import { ROLE_CONFIG, type UserRole } from '@/types/roles'
+import { RoleContext } from './role-context'
 
-interface RoleContextValue {
-  role: UserRole
-  user: DemoUser
-  isAuthenticated: boolean
-  setRole: (role: UserRole) => void
-  loginAsRole: (role: UserRole) => void
-  logout: () => void
-}
-
-const RoleContext = createContext<RoleContextValue | null>(null)
 const ROLE_STORAGE_KEY = 'driveflow_active_role'
 const AUTH_STORAGE_KEY = 'driveflow_authenticated'
 
@@ -68,12 +59,4 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       {children}
     </RoleContext.Provider>
   )
-}
-
-export function useRole(): RoleContextValue {
-  const ctx = useContext(RoleContext)
-  if (!ctx) {
-    throw new Error('useRole must be used within a RoleProvider')
-  }
-  return ctx
 }

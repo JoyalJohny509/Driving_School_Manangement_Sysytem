@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertTriangle, ShieldAlert } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -53,7 +53,7 @@ export function LessonFormDialog({
   const {
     register,
     handleSubmit,
-    watch,
+    control,
     setValue,
     reset,
     formState: { errors, isSubmitting },
@@ -108,13 +108,15 @@ export function LessonFormDialog({
     }
   }, [open, rescheduleLesson, defaultDate, instructors, vehicles, learners, reset])
 
-  const selectedLearnerId = watch('learnerId')
-  const selectedLessonType = watch('lessonType')
-  const selectedDate = watch('date')
-  const selectedStartTime = watch('startTime')
-  const selectedDuration = Number(watch('durationMinutes') || 45)
-  const selectedInstructorId = watch('instructorId')
-  const selectedVehicleId = watch('vehicleId')
+  const selectedLearnerId = useWatch({ control, name: 'learnerId' })
+  const selectedLessonType = useWatch({ control, name: 'lessonType' })
+  const selectedDate = useWatch({ control, name: 'date' })
+  const selectedStartTime = useWatch({ control, name: 'startTime' })
+  const selectedDuration = Number(
+    useWatch({ control, name: 'durationMinutes' }) || 45
+  )
+  const selectedInstructorId = useWatch({ control, name: 'instructorId' })
+  const selectedVehicleId = useWatch({ control, name: 'vehicleId' })
 
   useEffect(() => {
     if (!open || rescheduleLesson) return

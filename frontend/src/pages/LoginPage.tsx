@@ -8,7 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { useRole } from '@/context/RoleContext'
+import { useRole } from '@/context/role-context'
 import { ROLE_CONFIG, type UserRole } from '@/types/roles'
 
 export function LoginPage() {
