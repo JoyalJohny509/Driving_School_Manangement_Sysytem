@@ -9,6 +9,10 @@ import { EnrollmentsPage } from '@/features/office/pages/EnrollmentsPage'
 import { LearnerProfilePage } from '@/features/office/pages/LearnerProfilePage'
 import { LearnersPage } from '@/features/office/pages/LearnersPage'
 import { LicenceManagementPage } from '@/features/office/pages/LicenceManagementPage'
+import { InstructorTodaySchedulePage } from '@/features/scheduling/pages/InstructorTodaySchedulePage'
+import { InstructorsPage } from '@/features/scheduling/pages/InstructorsPage'
+import { SchedulingPage } from '@/features/scheduling/pages/SchedulingPage'
+import { VehiclesPage } from '@/features/scheduling/pages/VehiclesPage'
 import { OfficeDashboardPage } from '@/features/office/pages/OfficeDashboardPage'
 import { queryClient } from '@/lib/query-client'
 import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage'
@@ -25,6 +29,10 @@ function RoleRoutes() {
         <Route path="/office/learners" element={<LearnersPage />} />
         <Route path="/office/enrollments" element={<EnrollmentsPage />} />
         <Route path="/office/licences" element={<LicenceManagementPage />} />
+        <Route path="/office/instructors" element={<InstructorsPage />} />
+        <Route path="/office/vehicles" element={<VehiclesPage />} />
+        <Route path="/office/schedule" element={<SchedulingPage />} />
+        <Route path="/instructor" element={<InstructorTodaySchedulePage />} />
         <Route
           path="/office/learners/:learnerId"
           element={<LearnerProfilePage />}
@@ -33,7 +41,7 @@ function RoleRoutes() {
           const basePath = ROLE_CONFIG[roleKey].basePath
           const navItems = ROLE_NAVIGATION[roleKey]
           return [
-            ...(roleKey === 'office'
+            ...(roleKey === 'office' || roleKey === 'instructor'
               ? []
               : [
                   <Route
@@ -49,7 +57,10 @@ function RoleRoutes() {
                   item.path !== '/office/leads' &&
                   item.path !== '/office/learners' &&
                   item.path !== '/office/enrollments' &&
-                  item.path !== '/office/licences'
+                  item.path !== '/office/licences' &&
+                  item.path !== '/office/instructors' &&
+                  item.path !== '/office/vehicles' &&
+                  item.path !== '/office/schedule'
               )
               .map((item) => (
                 <Route

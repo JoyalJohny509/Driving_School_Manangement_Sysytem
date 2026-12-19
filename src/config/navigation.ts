@@ -66,6 +66,18 @@ export const ROLE_NAVIGATION: Record<UserRole, NavItem[]> = {
       description: 'Learner permits, test dates, and expiry alerts',
     },
     {
+      title: 'Instructors',
+      path: '/office/instructors',
+      icon: UserCheck,
+      description: 'Instructor roster, specializations & availability',
+    },
+    {
+      title: 'Scheduling',
+      path: '/office/schedule',
+      icon: CalendarClock,
+      description: 'Lesson calendar, rescheduling & conflict prevention',
+    },
+    {
       title: 'Payments & Invoices',
       path: '/office/payments',
       icon: Receipt,
