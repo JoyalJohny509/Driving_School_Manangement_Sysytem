@@ -21,7 +21,7 @@ export const options = {
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8000';
 const HEALTH_PATH = '/health';
-const DASHBOARD_PATH = __ENV.DASHBOARD_PATH || '/api/v1/dashboard/summary?range=month';
+const DASHBOARD_PATH = __ENV.DASHBOARD_PATH || '/api/v1/owner/analytics?range=month';
 
 export default function () {
   const headers = {};

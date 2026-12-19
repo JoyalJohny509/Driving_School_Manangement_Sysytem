@@ -21,9 +21,9 @@ export const options = {
 };
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8000';
-const SLOTS_PATH = __ENV.SLOTS_PATH || '/api/v1/lessons/free-slots?date=2026-12-21&vehicle_kind=car';
-const LEARNER_PATH = __ENV.LEARNER_PATH || `/api/v1/learners/${__ENV.LEARNER_ID || 'REPLACE_LEARNER_UUID'}`;
-const DASHBOARD_PATH = __ENV.DASHBOARD_PATH || '/api/v1/dashboard/summary?range=month';
+const SLOTS_PATH = __ENV.SLOTS_PATH || '/api/v1/office/lessons/free-slots?date=2026-12-21&vehicle_kind=car';
+const LEARNER_PATH = __ENV.LEARNER_PATH || `/api/v1/office/learners/${__ENV.LEARNER_ID || 'REPLACE_LEARNER_UUID'}`;
+const DASHBOARD_PATH = __ENV.DASHBOARD_PATH || '/api/v1/owner/analytics?range=month';
 
 export default function () {
   const headers = {};
