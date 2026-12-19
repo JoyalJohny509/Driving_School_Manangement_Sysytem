@@ -185,7 +185,7 @@ export function LearnerSelfProfilePage() {
               </div>
 
               {savedBanner && (
-                <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300">
+                <div className="flex items-center gap-2 rounded-lg border border-[#1E8E5A]/30 bg-[#1E8E5A]/10 px-3 py-2 text-xs text-[#1E8E5A]   ">
                   <CheckCircle2 className="size-4" />
                   Profile contact details updated successfully.
                 </div>
@@ -219,7 +219,7 @@ export function LearnerSelfProfilePage() {
                   ₹{(enrollment?.totalFee ?? 8500).toLocaleString('en-IN')}
                 </span>
               </div>
-              <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+              <div className="flex justify-between text-[#1E8E5A] ">
                 <span>Amount Paid</span>
                 <span>
                   ₹{(enrollment?.paidAmount ?? 6000).toLocaleString('en-IN')}
@@ -228,7 +228,7 @@ export function LearnerSelfProfilePage() {
               <Separator />
               <div className="flex justify-between font-bold">
                 <span>Outstanding Balance</span>
-                <span className="text-amber-700 dark:text-amber-400">
+                <span className="text-[#11151C] ">
                   ₹{(enrollment?.balance ?? learner.pendingAmount).toLocaleString('en-IN')}
                 </span>
               </div>

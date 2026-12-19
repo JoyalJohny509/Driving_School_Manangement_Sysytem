@@ -22,7 +22,7 @@ export function OfflineStatusBadge({ syncState }: OfflineStatusBadgeProps) {
             <WifiOff className="size-3.5" />
             <span>Offline – Will sync</span>
             {pendingCount > 0 && (
-              <span className="ml-0.5 rounded-full bg-amber-900/15 px-1.5 text-[11px] font-semibold">
+              <span className="ml-0.5 rounded-full bg-[#F59E0B]/20 text-[#11151C] px-1.5 text-[11px] font-semibold">
                 {pendingCount}
               </span>
             )}

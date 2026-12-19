@@ -190,12 +190,12 @@ export function EnrollmentsPage() {
                   <TableCell className="font-medium whitespace-nowrap">
                     ₹{item.totalFee.toLocaleString('en-IN')}
                   </TableCell>
-                  <TableCell className="text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                  <TableCell className="text-[#1E8E5A]  whitespace-nowrap">
                     ₹{item.paidAmount.toLocaleString('en-IN')}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     {item.balance > 0 ? (
-                      <span className="font-medium text-amber-700 dark:text-amber-400">
+                      <span className="font-medium text-[#11151C] ">
                         ₹{item.balance.toLocaleString('en-IN')}
                       </span>
                     ) : (

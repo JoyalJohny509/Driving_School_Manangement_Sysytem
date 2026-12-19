@@ -197,7 +197,7 @@ export function LicenceManagementPage() {
           value={stats.withLicence}
           subtitle="LL or Permanent DL issued"
           icon={FileCheck2}
-          tone="primary"
+          tone="licence"
         />
         <StatCard
           title="Pending Licences"
@@ -224,10 +224,10 @@ export function LicenceManagementPage() {
 
       {/* Notifications / Alerts */}
       {notifications.length > 0 && (
-        <Card className="border-amber-200/80 bg-amber-50/40 py-4 dark:border-amber-900/60 dark:bg-amber-950/20">
+        <Card className="border-[#168C9A]/35 bg-[#168C9A]/8 py-4">
           <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <Bell className="size-4 text-amber-600" />
+            <CardTitle className="flex items-center gap-2 text-sm text-[#11151C]">
+              <Bell className="size-4 text-[#168C9A]" />
               Licence &amp; Eligibility Alerts ({notifications.length})
             </CardTitle>
           </CardHeader>
@@ -239,9 +239,9 @@ export function LicenceManagementPage() {
               >
                 <div className="flex items-start gap-2.5">
                   {alert.kind === 'expiry' ? (
-                    <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#D32F2F]" />
                   ) : (
-                    <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                    <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#1E8E5A]" />
                   )}
                   <div>
                     <p className="font-semibold">{alert.title}</p>
@@ -346,7 +346,7 @@ export function LicenceManagementPage() {
                         </p>
                       </div>
                     </TableCell>
-                    <TableCell className="font-mono text-xs">
+                    <TableCell className="font-mono text-xs font-medium text-[#168C9A]">
                       {record.licenceNumber || '—'}
                     </TableCell>
                     <TableCell className="text-xs">
@@ -368,7 +368,7 @@ export function LicenceManagementPage() {
                         <div className="space-y-1">
                           <Badge variant="success">Valid · Test Eligible</Badge>
                           {eligibility.isExpiringSoon && (
-                            <p className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                            <p className="text-[11px] font-medium text-[#11151C] ">
                               Expires in {eligibility.daysUntilExpiry}d
                             </p>
                           )}
@@ -385,7 +385,7 @@ export function LicenceManagementPage() {
                       ) : eligibility.state === 'expired' ? (
                         <Badge variant="destructive">Expired</Badge>
                       ) : eligibility.state === 'permanent' ? (
-                        <Badge variant="secondary">Permanent DL</Badge>
+                        <Badge variant="licence">Permanent DL</Badge>
                       ) : (
                         <Badge variant="outline">Pending Licence</Badge>
                       )}

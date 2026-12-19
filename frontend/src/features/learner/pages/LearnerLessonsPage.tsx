@@ -166,10 +166,10 @@ export function LearnerLessonsPage() {
 
       {/* Schedule Change Notifications */}
       {notifications.length > 0 && (
-        <Card className="border-amber-200 bg-amber-50/40 py-3 dark:border-amber-900 dark:bg-amber-950/20">
+        <Card className="border-[#168C9A]/45 bg-[#168C9A]/8 py-3  ">
           <CardContent className="space-y-1.5 text-xs">
             <p className="flex items-center gap-1.5 font-semibold">
-              <Bell className="size-3.5 text-amber-600" />
+              <Bell className="size-3.5 text-[#11151C]" />
               Schedule Updates
             </p>
             {notifications.slice(0, 3).map((n) => (

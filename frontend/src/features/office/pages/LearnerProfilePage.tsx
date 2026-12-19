@@ -174,7 +174,7 @@ export function LearnerProfilePage() {
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                       <div
-                        className="h-full rounded-full bg-emerald-500 transition-all"
+                        className="h-full rounded-full bg-[#168C9A] transition-all"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -281,7 +281,7 @@ export function LearnerProfilePage() {
                     )}
                   </div>
                   {lesson.rating !== undefined && (
-                    <div className="inline-flex items-center gap-1 self-start rounded-md bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-400 sm:self-center">
+                    <div className="inline-flex items-center gap-1 self-start rounded-md bg-[#F6F8FA] px-2.5 py-1 text-xs font-semibold text-[#11151C]  sm:self-center">
                       <Star className="size-3.5 fill-current" />
                       {lesson.rating}/5
                     </div>

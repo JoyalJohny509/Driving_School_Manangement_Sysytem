@@ -230,12 +230,12 @@ export function PaymentsPage() {
                     <TableCell className="font-medium whitespace-nowrap">
                       ₹{item.totalFee.toLocaleString('en-IN')}
                     </TableCell>
-                    <TableCell className="text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                    <TableCell className="text-[#1E8E5A]  whitespace-nowrap">
                       ₹{item.paidAmount.toLocaleString('en-IN')}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       {item.remainingBalance > 0 ? (
-                        <span className="font-medium text-amber-700 dark:text-amber-400">
+                        <span className="font-medium text-[#11151C] ">
                           ₹{item.remainingBalance.toLocaleString('en-IN')}
                         </span>
                       ) : (
@@ -249,7 +249,7 @@ export function PaymentsPage() {
                         </div>
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                           <div
-                            className="h-full rounded-full bg-emerald-500 transition-all"
+                            className="h-full rounded-full bg-[#168C9A] transition-all"
                             style={{ width: `${pct}%` }}
                           />
                         </div>

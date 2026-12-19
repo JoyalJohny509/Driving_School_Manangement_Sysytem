@@ -27,7 +27,15 @@ import type {
   VehicleUtilizationItem,
 } from '../types'
 
-const CHART_COLORS = ['#2563eb', '#10b981', '#f59e0b', '#6366f1', '#ec4899']
+const CHART_COLORS = ['#11151C', '#F59E0B', '#1E8E5A', '#D32F2F', '#64748B']
+
+const TOOLTIP_STYLE = {
+  backgroundColor: '#FFFFFF',
+  borderColor: '#E2E8F0',
+  borderRadius: '10px',
+  color: '#11151C',
+  fontSize: '12px',
+}
 
 export function RevenueTrendChart({
   data,
@@ -45,26 +53,30 @@ export function RevenueTrendChart({
       <CardContent className="h-64">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={data}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey="month" fontSize={12} />
-            <YAxis fontSize={12} />
-            <Tooltip />
+            <CartesianGrid
+              stroke="#E2E8F0"
+              strokeDasharray="3 3"
+              vertical={false}
+            />
+            <XAxis dataKey="month" fontSize={12} stroke="#475569" />
+            <YAxis fontSize={12} stroke="#475569" />
+            <Tooltip contentStyle={TOOLTIP_STYLE} />
             <Legend />
             <Area
               type="monotone"
               dataKey="revenue"
               name="Current Revenue"
-              stroke="#2563eb"
-              fill="#2563eb"
-              fillOpacity={0.18}
+              stroke="#1E8E5A"
+              fill="#1E8E5A"
+              fillOpacity={0.22}
             />
             <Area
               type="monotone"
               dataKey="previousYearRevenue"
               name="Prior Year"
-              stroke="#94a3b8"
-              fill="#94a3b8"
-              fillOpacity={0.1}
+              stroke="#11151C"
+              fill="#11151C"
+              fillOpacity={0.12}
             />
           </AreaChart>
         </ResponsiveContainer>
@@ -87,15 +99,19 @@ export function EnrollmentTrendChart({
       <CardContent className="h-64">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey="month" fontSize={12} />
-            <YAxis fontSize={12} allowDecimals={false} />
-            <Tooltip />
+            <CartesianGrid
+              stroke="#E2E8F0"
+              strokeDasharray="3 3"
+              vertical={false}
+            />
+            <XAxis dataKey="month" fontSize={12} stroke="#475569" />
+            <YAxis fontSize={12} stroke="#475569" allowDecimals={false} />
+            <Tooltip contentStyle={TOOLTIP_STYLE} />
             <Bar
               dataKey="enrollments"
               name="New Enrollments"
-              fill="#10b981"
-              radius={[4, 4, 0, 0]}
+              fill="#F59E0B"
+              radius={[6, 6, 0, 0]}
             />
           </BarChart>
         </ResponsiveContainer>
@@ -133,7 +149,7 @@ export function CourseDistributionChart({
                 />
               ))}
             </Pie>
-            <Tooltip />
+            <Tooltip contentStyle={TOOLTIP_STYLE} />
             <Legend />
           </PieChart>
         </ResponsiveContainer>
@@ -164,13 +180,17 @@ export function InstructorPerformanceChart({
       <CardContent className="h-64">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={chartData}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey="name" fontSize={12} />
-            <YAxis fontSize={12} allowDecimals={false} />
-            <Tooltip />
+            <CartesianGrid
+              stroke="#E2E8F0"
+              strokeDasharray="3 3"
+              vertical={false}
+            />
+            <XAxis dataKey="name" fontSize={12} stroke="#475569" />
+            <YAxis fontSize={12} stroke="#475569" allowDecimals={false} />
+            <Tooltip contentStyle={TOOLTIP_STYLE} />
             <Legend />
-            <Bar dataKey="Completed" fill="#2563eb" radius={[4, 4, 0, 0]} />
-            <Bar dataKey="Upcoming" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="Completed" fill="#1E8E5A" radius={[6, 6, 0, 0]} />
+            <Bar dataKey="Upcoming" fill="#F59E0B" radius={[6, 6, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </CardContent>
@@ -199,14 +219,18 @@ export function VehicleUtilizationChart({
       <CardContent className="h-64">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={chartData}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey="reg" fontSize={12} />
-            <YAxis fontSize={12} domain={[0, 100]} />
-            <Tooltip />
+            <CartesianGrid
+              stroke="#E2E8F0"
+              strokeDasharray="3 3"
+              vertical={false}
+            />
+            <XAxis dataKey="reg" fontSize={12} stroke="#475569" />
+            <YAxis fontSize={12} stroke="#475569" domain={[0, 100]} />
+            <Tooltip contentStyle={TOOLTIP_STYLE} />
             <Bar
               dataKey="Utilization"
-              fill="#6366f1"
-              radius={[4, 4, 0, 0]}
+              fill="#11151C"
+              radius={[6, 6, 0, 0]}
             />
           </BarChart>
         </ResponsiveContainer>
@@ -214,4 +238,3 @@ export function VehicleUtilizationChart({
     </Card>
   )
 }
-

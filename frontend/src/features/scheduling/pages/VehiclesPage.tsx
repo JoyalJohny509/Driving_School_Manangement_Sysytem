@@ -315,7 +315,7 @@ export function VehiclesPage() {
                             setReplacementId('')
                           }}
                         >
-                          <AlertTriangle className="size-3.5 text-amber-600" />
+                          <AlertTriangle className="size-3.5 text-[#D32F2F]" />
                           Breakdown
                         </Button>
                       )}

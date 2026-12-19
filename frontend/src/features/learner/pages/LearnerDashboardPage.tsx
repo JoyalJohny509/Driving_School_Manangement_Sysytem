@@ -225,10 +225,10 @@ export function LearnerDashboardPage() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="border-[#168C9A]/30">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
-              <FileCheck2 className="size-4 text-primary" />
+              <FileCheck2 className="size-4 text-[#168C9A]" />
               Learner Licence &amp; RTO Test Eligibility
             </CardTitle>
             <CardDescription>
@@ -288,9 +288,9 @@ export function LearnerDashboardPage() {
                   >
                     <div className="flex items-start gap-2">
                       {n.tone === 'warning' ? (
-                        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#D32F2F]" />
                       ) : n.tone === 'success' ? (
-                        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#1E8E5A]" />
                       ) : (
                         <Bell className="mt-0.5 size-4 shrink-0 text-primary" />
                       )}

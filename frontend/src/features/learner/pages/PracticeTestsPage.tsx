@@ -310,7 +310,7 @@ export function PracticeTestsPage() {
                           idx === currentIndex
                             ? 'bg-primary text-primary-foreground'
                             : answered
-                              ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                              ? 'bg-[#168C9A]/15 text-[#11151C] '
                               : 'bg-muted text-muted-foreground'
                         )}
                       >
@@ -363,7 +363,7 @@ export function PracticeTestsPage() {
                   <CardTitle className="flex items-center gap-2 text-xl">
                     {latestResult.passed ? (
                       <>
-                        <CheckCircle2 className="size-6 text-emerald-600" />
+                        <CheckCircle2 className="size-6 text-[#1E8E5A]" />
                         <span>Congratulations! You Passed</span>
                       </>
                     ) : (
@@ -399,7 +399,7 @@ export function PracticeTestsPage() {
               </div>
               <div className="rounded-lg border p-3">
                 <p className="text-xs text-muted-foreground">Correct</p>
-                <p className="text-2xl font-bold text-emerald-600">
+                <p className="text-2xl font-bold text-[#1E8E5A]">
                   {latestResult.correctCount}
                 </p>
               </div>
@@ -441,7 +441,7 @@ export function PracticeTestsPage() {
                           : 'Not answered'}
                       </strong>
                     </p>
-                    <p className="text-emerald-700 dark:text-emerald-400">
+                    <p className="text-[#1E8E5A] ">
                       Correct answer:{' '}
                       <strong>{q.options[q.correctIndex]}</strong>
                     </p>

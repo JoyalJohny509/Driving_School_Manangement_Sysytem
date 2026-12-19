@@ -102,7 +102,7 @@ export function OwnerRevenuePage() {
               <span>
                 Full Payments ({paymentTypeBreakdown.fullPaymentCount})
               </span>
-              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+              <span className="font-semibold text-[#1E8E5A] ">
                 ₹{paymentTypeBreakdown.fullPaymentAmount.toLocaleString('en-IN')}{' '}
                 ({fullPct}%)
               </span>
@@ -118,7 +118,7 @@ export function OwnerRevenuePage() {
             </div>
             <div className="h-3 w-full overflow-hidden rounded-full bg-primary/20">
               <div
-                className="h-full bg-emerald-500 transition-all"
+                className="h-full bg-[#1E8E5A] transition-all"
                 style={{ width: `${fullPct}%` }}
               />
             </div>
@@ -137,13 +137,13 @@ export function OwnerRevenuePage() {
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <div className="rounded-lg border p-4">
               <p className="text-xs text-muted-foreground">Collected</p>
-              <p className="text-2xl font-bold text-emerald-600">
+              <p className="text-2xl font-bold text-[#1E8E5A]">
                 ₹{kpis.totalRevenueCollected.toLocaleString('en-IN')}
               </p>
             </div>
             <div className="rounded-lg border p-4">
               <p className="text-xs text-muted-foreground">Outstanding</p>
-              <p className="text-2xl font-bold text-amber-600">
+              <p className="text-2xl font-bold text-[#11151C]">
                 ₹{kpis.pendingPaymentsAmount.toLocaleString('en-IN')}
               </p>
             </div>

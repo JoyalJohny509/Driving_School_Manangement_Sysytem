@@ -161,7 +161,7 @@ export function InstructorTodaySchedulePage() {
         <CardContent>
           <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
             <div
-              className="h-full rounded-full bg-emerald-500 transition-all"
+              className="h-full rounded-full bg-[#168C9A] transition-all"
               style={{ width: `${progressPct}%` }}
             />
           </div>

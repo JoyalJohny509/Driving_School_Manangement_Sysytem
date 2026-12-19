@@ -52,14 +52,14 @@ export function ParentPaymentsPage() {
               ₹{totalFee.toLocaleString('en-IN')}
             </span>
           </div>
-          <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+          <div className="flex justify-between text-[#1E8E5A] ">
             <span>Paid Amount</span>
             <span>₹{paidAmount.toLocaleString('en-IN')}</span>
           </div>
           <Separator />
           <div className="flex justify-between font-bold">
             <span>Outstanding Balance</span>
-            <span className="text-amber-700 dark:text-amber-400">
+            <span className="text-[#11151C] ">
               ₹{balance.toLocaleString('en-IN')}
             </span>
           </div>

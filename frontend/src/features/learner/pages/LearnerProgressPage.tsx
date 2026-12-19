@@ -70,7 +70,7 @@ export function LearnerProgressPage() {
                   <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
                     <div
                       className={`h-full rounded-full transition-all ${
-                        isWeak ? 'bg-amber-500' : 'bg-emerald-500'
+                        isWeak ? 'bg-[#D32F2F]' : 'bg-[#1E8E5A]'
                       }`}
                       style={{ width: `${pct}%` }}
                     />
@@ -93,7 +93,7 @@ export function LearnerProgressPage() {
           </CardHeader>
           <CardContent className="space-y-3">
             {needsImprovement.length === 0 ? (
-              <div className="flex items-center gap-2 text-xs text-emerald-600">
+              <div className="flex items-center gap-2 text-xs text-[#1E8E5A]">
                 <CheckCircle2 className="size-4" />
                 <span>All skill areas are on track!</span>
               </div>
@@ -101,9 +101,9 @@ export function LearnerProgressPage() {
               needsImprovement.map((item) => (
                 <div
                   key={item.area}
-                  className="rounded-lg border border-amber-200 bg-amber-50/50 p-3 text-xs dark:border-amber-900 dark:bg-amber-950/20"
+                  className="rounded-lg border border-[#168C9A]/45 bg-[#168C9A]/8 p-3 text-xs  "
                 >
-                  <div className="flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-300">
+                  <div className="flex items-center gap-1.5 font-semibold text-[#11151C] ">
                     <AlertCircle className="size-3.5" />
                     <span>
                       {item.area} ({item.score.toFixed(1)}/5)
@@ -157,7 +157,7 @@ export function LearnerProgressPage() {
                     )}
                   </div>
                   {lesson.rating !== undefined && (
-                    <div className="inline-flex items-center gap-1 self-start rounded-md bg-amber-500/10 px-2.5 py-1 font-semibold text-amber-700 dark:text-amber-400 sm:self-center">
+                    <div className="inline-flex items-center gap-1 self-start rounded-md bg-[#F6F8FA] px-2.5 py-1 font-semibold text-[#11151C]  sm:self-center">
                       <Star className="size-3.5 fill-current" />
                       {lesson.rating}/5
                     </div>

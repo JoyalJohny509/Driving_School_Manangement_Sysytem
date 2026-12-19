@@ -34,6 +34,7 @@ import { InstructorsPage } from '@/features/scheduling/pages/InstructorsPage'
 import { SchedulingPage } from '@/features/scheduling/pages/SchedulingPage'
 import { VehiclesPage } from '@/features/scheduling/pages/VehiclesPage'
 import { queryClient } from '@/lib/query-client'
+import { AccountSettingsPage } from '@/pages/AccountSettingsPage'
 import { LoginPage } from '@/pages/LoginPage'
 
 function RoleRoutes() {
@@ -43,6 +44,7 @@ function RoleRoutes() {
 
       <Route element={<AppShell />}>
         <Route path="/" element={<Navigate to="/office" replace />} />
+        <Route path="/account" element={<AccountSettingsPage />} />
 
         {/* Office Role Routes */}
         <Route element={<RoleGuard allowedRoles={['office']} />}>

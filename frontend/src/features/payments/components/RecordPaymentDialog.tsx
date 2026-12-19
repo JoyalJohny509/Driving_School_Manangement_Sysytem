@@ -110,7 +110,7 @@ export function RecordPaymentDialog({
         {confirmedTx ? (
           <>
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
+              <DialogTitle className="flex items-center gap-2 text-[#1E8E5A] ">
                 <CheckCircle2 className="size-5" />
                 Payment Recorded Successfully
               </DialogTitle>
@@ -133,7 +133,7 @@ export function RecordPaymentDialog({
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Amount Paid</span>
-                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                <span className="font-semibold text-[#1E8E5A] ">
                   ₹{confirmedTx.amount.toLocaleString('en-IN')}
                 </span>
               </div>
@@ -212,7 +212,7 @@ export function RecordPaymentDialog({
                       {selectedSummary.totalFee.toLocaleString('en-IN')}
                     </span>
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-amber-700 dark:text-amber-400">
+                      <span className="font-semibold text-[#11151C] ">
                         Balance: ₹
                         {selectedSummary.remainingBalance.toLocaleString(
                           'en-IN'

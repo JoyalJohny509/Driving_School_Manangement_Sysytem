@@ -185,7 +185,7 @@ export function ParentDashboardPage() {
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                   <div
-                    className="h-full rounded-full bg-emerald-500"
+                    className="h-full rounded-full bg-[#168C9A]"
                     style={{ width: `${(s.score / 5) * 100}%` }}
                   />
                 </div>

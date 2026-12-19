@@ -136,7 +136,7 @@ export function LicenceDetailDialog({
         <DialogHeader>
           <div className="flex flex-wrap items-center gap-2 pr-6">
             <DialogTitle>{record.learnerName}</DialogTitle>
-            <Badge variant="outline">{record.learnerId}</Badge>
+            <Badge variant="licence">{record.learnerId}</Badge>
             <Badge variant="secondary" className="capitalize">
               {record.vehiclePreference}
             </Badge>
@@ -148,7 +148,7 @@ export function LicenceDetailDialog({
         </DialogHeader>
 
         {/* Eligibility & Validity Banner */}
-        <div className="rounded-lg border bg-muted/40 p-3.5 text-xs">
+        <div className="rounded-lg border border-[#168C9A]/30 bg-[#168C9A]/8 p-3.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-medium">
               {eligibility.isExpired ? (
@@ -160,7 +160,7 @@ export function LicenceDetailDialog({
                 </>
               ) : eligibility.state === 'waiting_30_days' ? (
                 <>
-                  <ShieldAlert className="size-4 text-amber-600" />
+                  <ShieldAlert className="size-4 text-[#D32F2F]" />
                   <span>
                     30-day waiting period active:{' '}
                     <strong>
@@ -171,14 +171,16 @@ export function LicenceDetailDialog({
                 </>
               ) : eligibility.state === 'eligible' ? (
                 <>
-                  <FileCheck2 className="size-4 text-emerald-600" />
+                  <FileCheck2 className="size-4 text-[#1E8E5A]" />
                   <span>
                     Eligible for RTO Driving Test ({eligibility.daysSinceIssue}{' '}
                     days since issue)
                   </span>
                 </>
               ) : eligibility.state === 'permanent' ? (
-                <span>Permanent Driving Licence Active</span>
+                <span className="font-medium text-[#168C9A]">
+                  Permanent Driving Licence Active
+                </span>
               ) : (
                 <span>Awaiting Learner Licence issuance</span>
               )}

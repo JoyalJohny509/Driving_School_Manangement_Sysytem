@@ -133,7 +133,7 @@ export function OwnerPerformancePage() {
                   </TableCell>
                   <TableCell>{inst.upcomingWorkload} scheduled</TableCell>
                   <TableCell>
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-400">
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#11151C] ">
                       <Star className="size-3.5 fill-current" />
                       {inst.averageRating}
                     </span>

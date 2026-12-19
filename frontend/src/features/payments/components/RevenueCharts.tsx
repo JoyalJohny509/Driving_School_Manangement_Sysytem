@@ -25,13 +25,21 @@ interface RevenueChartsProps {
   summaries: LearnerFeeSummary[]
 }
 
-const MODE_COLORS = ['#2563eb', '#10b981', '#f59e0b', '#6366f1']
+const MODE_COLORS = ['#11151C', '#F59E0B', '#1E8E5A', '#D32F2F']
 
 const MODE_LABELS: Record<string, string> = {
   upi: 'UPI',
   card: 'Card',
   cash: 'Cash',
   bank_transfer: 'Bank Transfer',
+}
+
+const TOOLTIP_STYLE = {
+  backgroundColor: '#FFFFFF',
+  borderColor: '#E2E8F0',
+  borderRadius: '10px',
+  color: '#11151C',
+  fontSize: '12px',
 }
 
 export function RevenueCharts({ payments, summaries }: RevenueChartsProps) {
@@ -66,13 +74,17 @@ export function RevenueCharts({ payments, summaries }: RevenueChartsProps) {
         <CardContent className="h-64">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={feeChartData}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="name" fontSize={12} />
-              <YAxis fontSize={12} />
-              <Tooltip />
+              <CartesianGrid
+                stroke="#E2E8F0"
+                strokeDasharray="3 3"
+                vertical={false}
+              />
+              <XAxis dataKey="name" fontSize={12} stroke="#475569" />
+              <YAxis fontSize={12} stroke="#475569" />
+              <Tooltip contentStyle={TOOLTIP_STYLE} />
               <Legend />
-              <Bar dataKey="Collected" fill="#2563eb" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="Pending" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Collected" fill="#1E8E5A" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="Pending" fill="#F59E0B" radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </CardContent>
@@ -103,7 +115,7 @@ export function RevenueCharts({ payments, summaries }: RevenueChartsProps) {
                   />
                 ))}
               </Pie>
-              <Tooltip />
+              <Tooltip contentStyle={TOOLTIP_STYLE} />
               <Legend />
             </PieChart>
           </ResponsiveContainer>
@@ -112,4 +124,3 @@ export function RevenueCharts({ payments, summaries }: RevenueChartsProps) {
     </div>
   )
 }
-
