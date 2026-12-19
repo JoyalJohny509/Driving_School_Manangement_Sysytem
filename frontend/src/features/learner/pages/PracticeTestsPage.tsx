@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   CheckCircle2,
   ChevronLeft,
@@ -80,17 +80,27 @@ export function PracticeTestsPage() {
     setMode('result')
   }, [answers, passingPercent, secondsLeft, submitTest])
 
+  const submitRef = useRef(handleFinalSubmit)
+  useEffect(() => {
+    submitRef.current = handleFinalSubmit
+  }, [handleFinalSubmit])
+
   useEffect(() => {
     if (mode !== 'active') return
-    if (secondsLeft <= 0) {
-      void handleFinalSubmit()
-      return
-    }
     const timer = window.setInterval(() => {
-      setSecondsLeft((prev) => prev - 1)
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(timer)
+          queueMicrotask(() => {
+            void submitRef.current()
+          })
+          return 0
+        }
+        return prev - 1
+      })
     }, 1000)
     return () => window.clearInterval(timer)
-  }, [mode, secondsLeft, handleFinalSubmit])
+  }, [mode])
 
   const startTest = () => {
     setAnswers({})

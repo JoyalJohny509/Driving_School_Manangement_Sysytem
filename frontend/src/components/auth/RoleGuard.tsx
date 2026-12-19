@@ -1,5 +1,5 @@
 import { Navigate, Outlet } from 'react-router-dom'
-import { useRole } from '@/context/RoleContext'
+import { useRole } from '@/context/role-context'
 import { ROLE_CONFIG, type UserRole } from '@/types/roles'
 
 interface RoleGuardProps {

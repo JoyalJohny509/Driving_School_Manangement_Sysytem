@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { CheckCircle2, FileText } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -47,7 +47,7 @@ export function RecordPaymentDialog({
   const {
     register,
     handleSubmit,
-    watch,
+    control,
     setValue,
     reset,
     setError,
@@ -68,7 +68,6 @@ export function RecordPaymentDialog({
 
   useEffect(() => {
     if (!open) return
-    setConfirmedTx(null)
     const target =
       pendingEnrollments.find((e) => e.enrollmentId === defaultEnrollmentId) ??
       pendingEnrollments[0]
@@ -84,7 +83,14 @@ export function RecordPaymentDialog({
     })
   }, [open, defaultEnrollmentId, reset]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const selectedEnrollmentId = watch('enrollmentId')
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setConfirmedTx(null)
+    }
+    onOpenChange(nextOpen)
+  }
+
+  const selectedEnrollmentId = useWatch({ control, name: 'enrollmentId' })
   const selectedSummary = summaries.find(
     (s) => s.enrollmentId === selectedEnrollmentId
   )
@@ -105,7 +111,7 @@ export function RecordPaymentDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-lg">
         {confirmedTx ? (
           <>
@@ -152,12 +158,12 @@ export function RecordPaymentDialog({
             </div>
 
             <DialogFooter>
-              <Button variant="outline" onClick={() => onOpenChange(false)}>
+              <Button variant="outline" onClick={() => handleOpenChange(false)}>
                 Done
               </Button>
               <Button
                 onClick={() => {
-                  onOpenChange(false)
+                  handleOpenChange(false)
                   onViewInvoice(confirmedTx)
                 }}
               >
@@ -337,7 +343,7 @@ export function RecordPaymentDialog({
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => onOpenChange(false)}
+                    onClick={() => handleOpenChange(false)}
                   >
                     Cancel
                   </Button>

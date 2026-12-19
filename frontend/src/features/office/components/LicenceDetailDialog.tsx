@@ -9,7 +9,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -69,7 +69,7 @@ export function LicenceDetailDialog({
   const {
     register,
     handleSubmit,
-    watch,
+    control,
     reset,
     formState: { errors, isSubmitting },
   } = useForm<LicenceUpdateValues>({
@@ -81,6 +81,8 @@ export function LicenceDetailDialog({
     },
   })
 
+  const watchedIssueDate = useWatch({ control, name: 'issueDate' })
+
   useEffect(() => {
     if (!record) return
     reset({
@@ -88,14 +90,11 @@ export function LicenceDetailDialog({
       issueDate: record.issueDate,
       documentVerification: record.documentVerification,
     })
-    setDocMeta(undefined)
-    setDocError(null)
   }, [record, reset])
 
   if (!record) return null
 
   const eligibility = evaluateLicenceEligibility(record)
-  const watchedIssueDate = watch('issueDate')
   const previewExpiry = record.isPermanent
     ? record.expiryDate
     : watchedIssueDate
@@ -130,8 +129,16 @@ export function LicenceDetailDialog({
     onOpenChange(false)
   }
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setDocMeta(undefined)
+      setDocError(null)
+    }
+    onOpenChange(nextOpen)
+  }
+
   return (
-    <Dialog open={Boolean(record)} onOpenChange={onOpenChange}>
+    <Dialog open={Boolean(record)} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <div className="flex flex-wrap items-center gap-2 pr-6">
@@ -420,7 +427,7 @@ export function LicenceDetailDialog({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={() => handleOpenChange(false)}>
             Close
           </Button>
         </DialogFooter>

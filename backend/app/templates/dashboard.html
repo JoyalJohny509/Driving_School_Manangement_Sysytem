@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Owner Dashboard Report — {{ period_label }}</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "DejaVu Sans", Arial, sans-serif;
+      color: #0f172a;
+      font-size: 9.8px;
+      line-height: 1.4;
+      margin: 0;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 3px solid #1e3a8a;
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+    }
+    .brand h1 { margin: 0; font-size: 18px; color: #1e3a8a; }
+    .brand p { margin: 2px 0 0; color: #475569; font-size: 9.5px; }
+    .meta { text-align: right; font-size: 9.5px; color: #334155; }
+    .badge {
+      display: inline-block;
+      background: #1e3a8a;
+      color: #fff;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 4px;
+      font-size: 10px;
+      margin-bottom: 4px;
+    }
+    .kpi-grid {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .kpi {
+      flex: 1;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 9px 11px;
+    }
+    .kpi-label { font-size: 8.5px; text-transform: uppercase; color: #64748b; letter-spacing: 0.4px; }
+    .kpi-value { font-size: 15px; font-weight: 700; color: #1e3a8a; margin-top: 2px; }
+    .kpi-sub { font-size: 8.5px; color: #475569; margin-top: 1px; }
+    h2 {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: #1e293b;
+      margin: 12px 0 5px;
+      padding-bottom: 3px;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 8px;
+    }
+    th {
+      background: #f1f5f9;
+      color: #334155;
+      font-size: 8.8px;
+      text-transform: uppercase;
+      padding: 5px 7px;
+      text-align: left;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    td {
+      padding: 5px 7px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    th.num, td.num { text-align: right; white-space: nowrap; }
+    .row-2col {
+      display: flex;
+      gap: 14px;
+    }
+    .col { flex: 1; }
+    .footer {
+      margin-top: 12px;
+      padding-top: 8px;
+      border-top: 1px dashed #cbd5e1;
+      text-align: center;
+      font-size: 8.8px;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <h1>{{ school_name }}</h1>
+      <p>Executive Owner Dashboard Snapshot — {{ period_label }}</p>
+    </div>
+    <div class="meta">
+      <div class="badge">OWNER REPORT</div>
+      <div><strong>Generated:</strong> {{ generated_at }}</div>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-label">Total Income</div>
+      <div class="kpi-value">₹{{ total_income_fmt }}</div>
+      <div class="kpi-sub">Paid course &amp; service receipts</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Outstanding Dues</div>
+      <div class="kpi-value">₹{{ total_dues_fmt }}</div>
+      <div class="kpi-sub">{{ overdue_count }} enrollment(s) pending</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Lead Conversion</div>
+      <div class="kpi-value">{{ conversion_rate_pct }}%</div>
+      <div class="kpi-sub">{{ converted_leads }} / {{ total_leads }} enquiries converted</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">1st-Attempt Pass</div>
+      <div class="kpi-value">{{ pass_rate_pct }}%</div>
+      <div class="kpi-sub">{{ passed_first_attempt }} / {{ total_tested }} tested</div>
+    </div>
+  </div>
+
+  <div class="row-2col">
+    <div class="col">
+      <h2>Income per Course</h2>
+      <table>
+        <thead>
+          <tr><th>Course</th><th class="num">Payments</th><th class="num">Income</th></tr>
+        </thead>
+        <tbody>
+          {% for row in income_per_course %}
+          <tr>
+            <td>{{ row.course_name }}</td>
+            <td class="num">{{ row.payment_count }}</td>
+            <td class="num">₹{{ row.total_income_fmt }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="3">No payments recorded.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="col">
+      <h2>Income by Payment Mode</h2>
+      <table>
+        <thead>
+          <tr><th>Mode</th><th class="num">Payments</th><th class="num">Amount</th></tr>
+        </thead>
+        <tbody>
+          {% for row in income_per_mode %}
+          <tr>
+            <td>{{ row.mode_label }}</td>
+            <td class="num">{{ row.payment_count }}</td>
+            <td class="num">₹{{ row.total_amount_fmt }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="3">No payments recorded.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <h2>Top Outstanding Dues</h2>
+  <table>
+    <thead>
+      <tr><th>Learner</th><th>Course</th><th class="num">Expected</th><th class="num">Paid</th><th class="num">Due</th></tr>
+    </thead>
+    <tbody>
+      {% for row in outstanding_dues %}
+      <tr>
+        <td>{{ row.full_name }}</td>
+        <td>{{ row.course_name }}</td>
+        <td class="num">₹{{ row.expected_total_fmt }}</td>
+        <td class="num">₹{{ row.total_paid_fmt }}</td>
+        <td class="num"><strong>₹{{ row.outstanding_due_fmt }}</strong></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5">No outstanding dues.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>Fleet Cost &amp; Breakdowns (Top 10 Vehicles)</h2>
+  <table>
+    <thead>
+      <tr><th>Reg No</th><th>Model</th><th class="num">Fuel</th><th class="num">Service</th><th class="num">Fines</th><th class="num">Breakdowns</th><th class="num">Total Cost</th></tr>
+    </thead>
+    <tbody>
+      {% for row in cost_per_vehicle %}
+      <tr>
+        <td>{{ row.reg_number }}</td>
+        <td>{{ row.model }}</td>
+        <td class="num">₹{{ row.fuel_fmt }}</td>
+        <td class="num">₹{{ row.service_fmt }}</td>
+        <td class="num">₹{{ row.fines_fmt }}</td>
+        <td class="num">{{ row.breakdown_count }}</td>
+        <td class="num"><strong>₹{{ row.total_cost_fmt }}</strong></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7">No vehicle cost records.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="footer">
+    Generated from live PostgreSQL dashboard views (`v_income_per_course`, `v_income_per_payment_mode`, `v_outstanding_dues`, `v_cost_per_vehicle`, `v_conversion_rate`, `v_first_attempt_pass_rate`).
+  </div>
+</body>
+</html>

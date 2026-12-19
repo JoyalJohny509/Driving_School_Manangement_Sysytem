@@ -26,7 +26,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Separator } from '@/components/ui/separator'
 import { ROLE_NAVIGATION } from '@/config/navigation'
-import { useRole } from '@/context/RoleContext'
+import { useRole } from '@/context/role-context'
 import { useOfflineSync } from '@/lib/offline/use-offline-sync'
 import { cn } from '@/lib/utils'
 import { ROLE_CONFIG, type UserRole } from '@/types/roles'
@@ -42,7 +42,10 @@ export function AppShell() {
   const syncState = useOfflineSync()
 
   const [collapsed, setCollapsed] = useState(false)
-  const [mobileOpen, setMobileOpen] = useState(false)
+  const [mobileOpenPath, setMobileOpenPath] = useState<string | null>(null)
+  const mobileOpen = mobileOpenPath === location.pathname
+  const setMobileOpen = (open: boolean) =>
+    setMobileOpenPath(open ? location.pathname : null)
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null)
 
@@ -60,10 +63,6 @@ export function AppShell() {
             location.pathname.startsWith(`${item.path}/`)
         ) ??
         navItems[0]
-
-  useEffect(() => {
-    setMobileOpen(false)
-  }, [location.pathname])
 
   useEffect(() => {
     const handler = (e: Event) => {

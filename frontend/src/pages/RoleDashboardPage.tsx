@@ -9,7 +9,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { ROLE_NAVIGATION } from '@/config/navigation'
-import { useRole } from '@/context/RoleContext'
+import { useRole } from '@/context/role-context'
 import { ROLE_CONFIG } from '@/types/roles'
 
 export function RoleDashboardPage() {
