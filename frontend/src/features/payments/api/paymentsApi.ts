@@ -83,6 +83,7 @@ export const paymentsApi = {
     const gst = calculateGstBreakdown(values.amount, rate)
     const nextNum = 7001 + paymentsStore.length
     const invSeq = 101 + paymentsStore.length
+    const totalAmount = values.amount + values.govtFeeAmount
 
     const created: PaymentTransaction = {
       id: `PAY-${nextNum}`,
@@ -92,7 +93,10 @@ export const paymentsApi = {
       learnerName: enrollment.learnerName,
       learnerPhone: enrollment.learnerPhone,
       courseName: enrollment.courseName,
-      amount: values.amount,
+      category: values.category,
+      schoolFeeAmount: values.amount,
+      govtFeeAmount: values.govtFeeAmount,
+      amount: totalAmount,
       paymentMode: values.paymentMode,
       paymentDate: values.paymentDate,
       transactionRef: values.transactionRef,

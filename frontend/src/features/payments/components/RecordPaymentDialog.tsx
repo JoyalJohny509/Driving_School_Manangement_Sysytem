@@ -56,7 +56,9 @@ export function RecordPaymentDialog({
     resolver: zodResolver(paymentRecordSchema),
     defaultValues: {
       enrollmentId: '',
+      category: 'course_fee',
       amount: 0,
+      govtFeeAmount: 0,
       paymentMode: 'upi',
       paymentDate: '2026-12-19',
       transactionRef: '',
@@ -71,7 +73,9 @@ export function RecordPaymentDialog({
       pendingEnrollments[0]
     reset({
       enrollmentId: target?.enrollmentId ?? '',
+      category: 'course_fee',
       amount: target ? Math.min(2500, target.remainingBalance) : 0,
+      govtFeeAmount: 0,
       paymentMode: 'upi',
       paymentDate: '2026-12-19',
       transactionRef: `TXN-${Date.now().toString().slice(-6)}`,
@@ -239,9 +243,19 @@ export function RecordPaymentDialog({
                   </div>
                 )}
 
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-3">
                   <div className="space-y-1.5">
-                    <Label htmlFor="pay-amount">Payment Amount (₹) *</Label>
+                    <Label htmlFor="pay-cat">Payment Category *</Label>
+                    <Select id="pay-cat" {...register('category')}>
+                      <option value="course_fee">Course Fee</option>
+                      <option value="extra_lesson">Extra Lesson</option>
+                      <option value="refresher_lesson">Refresher Lesson</option>
+                      <option value="licence_service">Licence Service</option>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="pay-amount">School Fee (₹) *</Label>
                     <Input
                       id="pay-amount"
                       type="number"
@@ -256,14 +270,24 @@ export function RecordPaymentDialog({
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="pay-mode">Payment Method *</Label>
-                    <Select id="pay-mode" {...register('paymentMode')}>
-                      <option value="upi">UPI</option>
-                      <option value="cash">Cash</option>
-                      <option value="card">Card</option>
-                      <option value="bank_transfer">Bank Transfer</option>
-                    </Select>
+                    <Label htmlFor="pay-govt">Govt / RTO Fee (₹)</Label>
+                    <Input
+                      id="pay-govt"
+                      type="number"
+                      aria-invalid={Boolean(errors.govtFeeAmount)}
+                      {...register('govtFeeAmount', { valueAsNumber: true })}
+                    />
                   </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="pay-mode">Payment Method *</Label>
+                  <Select id="pay-mode" {...register('paymentMode')}>
+                    <option value="upi">UPI</option>
+                    <option value="cash">Cash</option>
+                    <option value="card">Card</option>
+                    <option value="bank_transfer">Bank Transfer</option>
+                  </Select>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">

@@ -92,6 +92,7 @@ export const officeApi = {
     const created: Enquiry = {
       id: `ENQ-${nextNumber}`,
       learnerName: values.learnerName,
+      age: values.age,
       phone: values.phone,
       email: values.email,
       preferredVehicle: values.preferredVehicle,
@@ -101,6 +102,8 @@ export const officeApi = {
       courseInterest: values.courseInterest,
       source: values.source,
       status: values.status,
+      needsWomanInstructor: values.needsWomanInstructor,
+      trialLessonRequested: values.trialLessonRequested,
       notes: values.notes || undefined,
       createdAt: new Date().toISOString(),
     }
@@ -174,6 +177,20 @@ export const officeApi = {
     return updated
   },
 
+  incrementLearnerCompletedLessons(learnerId: string, delta = 1): Learner | null {
+    const existing = learnersStore.find((l) => l.id === learnerId)
+    if (!existing) return null
+    const nextCompleted = Math.min(
+      existing.totalLessons,
+      Math.max(0, existing.completedLessons + delta)
+    )
+    const updated: Learner = { ...existing, completedLessons: nextCompleted }
+    learnersStore = learnersStore.map((l) =>
+      l.id === learnerId ? updated : l
+    )
+    return updated
+  },
+
   async createLearner(
     values: LearnerFormValues,
     sourceEnquiryId?: string
@@ -189,12 +206,14 @@ export const officeApi = {
     const created: Learner = {
       id: `LRN-${nextNum}`,
       fullName: values.fullName,
+      age: values.age,
       phone: values.phone,
       email: values.email,
       dateOfBirth: values.dateOfBirth,
       address: values.address,
       emergencyContact: values.emergencyContact,
       vehiclePreference: values.vehiclePreference,
+      needsWomanInstructor: values.needsWomanInstructor,
       licenceStatus: values.licenceStatus,
       licenceNumber: values.licenceNumber || undefined,
       licenceExpiry: values.licenceExpiry || undefined,

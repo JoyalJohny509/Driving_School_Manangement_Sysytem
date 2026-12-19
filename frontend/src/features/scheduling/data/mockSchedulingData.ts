@@ -1,83 +1,125 @@
-import type { FleetVehicle, Instructor, ScheduledLesson } from '../types'
+import type {
+  FleetVehicle,
+  Instructor,
+  ScheduledLesson,
+  TrafficFine,
+} from '../types'
 
 export const INITIAL_INSTRUCTORS: Instructor[] = [
   {
     id: 'INS-01',
     name: 'Vikram Singh',
+    gender: 'male',
     phone: '+91 98450 31001',
     email: 'vikram.instructor@driveflow.local',
     specialization: 'car',
     assignedVehicleId: 'VEH-CAR-01',
+    shift: 'morning',
     availableFrom: '06:00',
     availableTo: '15:00',
     workingDays: [1, 2, 3, 4, 5, 6],
+    hourlyRate: 350,
+    isAbsent: false,
     status: 'active',
   },
   {
     id: 'INS-02',
     name: 'Suresh Babu',
+    gender: 'male',
     phone: '+91 98450 31002',
     email: 'suresh.b@driveflow.local',
     specialization: 'both',
     assignedVehicleId: 'VEH-2W-01',
+    shift: 'full_day',
     availableFrom: '07:00',
-    availableTo: '18:00',
+    availableTo: '19:00',
     workingDays: [1, 2, 3, 4, 5, 6],
+    hourlyRate: 320,
+    isAbsent: false,
     status: 'active',
   },
   {
     id: 'INS-03',
     name: 'Anjali Menon',
+    gender: 'female',
     phone: '+91 98450 31003',
     email: 'anjali.m@driveflow.local',
     specialization: 'car',
     assignedVehicleId: 'VEH-CAR-02',
-    availableFrom: '08:00',
-    availableTo: '19:00',
+    shift: 'evening',
+    availableFrom: '11:00',
+    availableTo: '20:00',
     workingDays: [1, 2, 3, 4, 5, 6],
+    hourlyRate: 360,
+    isAbsent: false,
     status: 'active',
   },
   {
     id: 'INS-04',
     name: 'Deepak Verma',
+    gender: 'male',
     phone: '+91 98450 31004',
     email: 'deepak.v@driveflow.local',
     specialization: 'car',
     assignedVehicleId: 'VEH-CAR-03',
-    availableFrom: '06:30',
-    availableTo: '16:30',
+    shift: 'morning',
+    availableFrom: '06:00',
+    availableTo: '14:30',
     workingDays: [1, 2, 3, 4, 5, 6],
+    hourlyRate: 330,
+    isAbsent: false,
     status: 'active',
   },
   {
     id: 'INS-05',
     name: 'Kavita Rao',
+    gender: 'female',
     phone: '+91 98450 31005',
     email: 'kavita.r@driveflow.local',
-    specialization: 'scooter',
+    specialization: 'both',
     assignedVehicleId: 'VEH-2W-02',
-    availableFrom: '09:00',
-    availableTo: '18:00',
+    shift: 'morning',
+    availableFrom: '07:00',
+    availableTo: '16:00',
     workingDays: [1, 2, 3, 4, 5, 6],
+    hourlyRate: 340,
+    isAbsent: false,
     status: 'active',
   },
   {
     id: 'INS-06',
     name: 'Manoj Kumar',
+    gender: 'male',
     phone: '+91 98450 31006',
     email: 'manoj.k@driveflow.local',
     specialization: 'car',
     assignedVehicleId: null,
+    shift: 'morning',
     availableFrom: '07:00',
     availableTo: '14:00',
     workingDays: [1, 2, 3, 4, 5],
+    hourlyRate: 300,
+    isAbsent: false,
     status: 'inactive',
   },
 ]
 
-// 12 Cars + 6 Scooters = 18 Fleet Vehicles
-export const INITIAL_FLEET_VEHICLES: FleetVehicle[] = [
-  // 12 Cars
+const rawVehicles: Array<
+  Omit<
+    FleetVehicle,
+    | 'insuranceExpiry'
+    | 'permitExpiry'
+    | 'fuelExpenses'
+    | 'repairExpenses'
+    | 'breakdownCount'
+  > & {
+    insuranceExpiry?: string
+    permitExpiry?: string
+    fuelExpenses?: number
+    repairExpenses?: number
+    breakdownCount?: number
+  }
+> = [
   {
     id: 'VEH-CAR-01',
     registrationNumber: 'KA-03-DS-4410',
@@ -88,6 +130,11 @@ export const INITIAL_FLEET_VEHICLES: FleetVehicle[] = [
     assignedInstructorId: 'INS-01',
     lastServiceDate: '2026-11-25',
     nextServiceDue: '2027-02-25',
+    insuranceExpiry: '2027-04-15',
+    permitExpiry: '2027-08-01',
+    fuelExpenses: 8400,
+    repairExpenses: 2200,
+    breakdownCount: 0,
     maintenanceNotes: 'Clutch plate inspected & calibrated.',
   },
   {
@@ -100,6 +147,11 @@ export const INITIAL_FLEET_VEHICLES: FleetVehicle[] = [
     assignedInstructorId: 'INS-03',
     lastServiceDate: '2026-12-01',
     nextServiceDue: '2027-03-01',
+    insuranceExpiry: '2027-01-12',
+    permitExpiry: '2027-06-30',
+    fuelExpenses: 7600,
+    repairExpenses: 1500,
+    breakdownCount: 0,
   },
   {
     id: 'VEH-CAR-03',
@@ -111,6 +163,9 @@ export const INITIAL_FLEET_VEHICLES: FleetVehicle[] = [
     assignedInstructorId: 'INS-04',
     lastServiceDate: '2026-11-18',
     nextServiceDue: '2027-02-18',
+    fuelExpenses: 6900,
+    repairExpenses: 1800,
+    breakdownCount: 0,
   },
   {
     id: 'VEH-CAR-04',
@@ -144,7 +199,10 @@ export const INITIAL_FLEET_VEHICLES: FleetVehicle[] = [
     assignedInstructorId: null,
     lastServiceDate: '2026-10-02',
     nextServiceDue: '2026-12-22',
-    maintenanceNotes: 'Brake pad replacement & wheel alignment in progress.',
+    fuelExpenses: 9100,
+    repairExpenses: 14500,
+    breakdownCount: 3,
+    maintenanceNotes: 'Frequent clutch/brake wear; brake pad replacement in progress.',
   },
   {
     id: 'VEH-CAR-07',
@@ -211,9 +269,11 @@ export const INITIAL_FLEET_VEHICLES: FleetVehicle[] = [
     assignedInstructorId: null,
     lastServiceDate: '2026-09-30',
     nextServiceDue: '2026-12-20',
+    fuelExpenses: 8200,
+    repairExpenses: 11800,
+    breakdownCount: 2,
     maintenanceNotes: 'AC compressor & periodic 20k km service.',
   },
-  // 6 Scooters
   {
     id: 'VEH-2W-01',
     registrationNumber: 'KA-05-DS-1108',
@@ -224,6 +284,9 @@ export const INITIAL_FLEET_VEHICLES: FleetVehicle[] = [
     assignedInstructorId: 'INS-02',
     lastServiceDate: '2026-12-02',
     nextServiceDue: '2027-03-02',
+    fuelExpenses: 2100,
+    repairExpenses: 600,
+    breakdownCount: 0,
   },
   {
     id: 'VEH-2W-02',
@@ -235,6 +298,9 @@ export const INITIAL_FLEET_VEHICLES: FleetVehicle[] = [
     assignedInstructorId: 'INS-05',
     lastServiceDate: '2026-11-29',
     nextServiceDue: '2027-02-28',
+    fuelExpenses: 1900,
+    repairExpenses: 450,
+    breakdownCount: 0,
   },
   {
     id: 'VEH-2W-03',
@@ -279,9 +345,21 @@ export const INITIAL_FLEET_VEHICLES: FleetVehicle[] = [
     assignedInstructorId: null,
     lastServiceDate: '2026-10-14',
     nextServiceDue: '2026-12-21',
+    fuelExpenses: 2400,
+    repairExpenses: 3200,
+    breakdownCount: 2,
     maintenanceNotes: 'Rear tyre replacement scheduled.',
   },
 ]
+
+export const INITIAL_FLEET_VEHICLES: FleetVehicle[] = rawVehicles.map((v) => ({
+  ...v,
+  insuranceExpiry: v.insuranceExpiry ?? '2027-06-15',
+  permitExpiry: v.permitExpiry ?? '2027-09-30',
+  fuelExpenses: v.fuelExpenses ?? (v.vehicleType === 'car' ? 5400 : 1600),
+  repairExpenses: v.repairExpenses ?? (v.vehicleType === 'car' ? 1200 : 500),
+  breakdownCount: v.breakdownCount ?? 0,
+}))
 
 export const INITIAL_SCHEDULED_LESSONS: ScheduledLesson[] = [
   {
@@ -326,10 +404,10 @@ export const INITIAL_SCHEDULED_LESSONS: ScheduledLesson[] = [
     learnerId: 'LRN-2002',
     learnerName: 'Neha Verma',
     learnerPhone: '+91 98451 66789',
-    instructorId: 'INS-01',
-    instructorName: 'Vikram Singh',
-    vehicleId: 'VEH-CAR-01',
-    vehicleRegistration: 'KA-03-DS-4410',
+    instructorId: 'INS-03',
+    instructorName: 'Anjali Menon',
+    vehicleId: 'VEH-CAR-02',
+    vehicleRegistration: 'KA-03-DS-4411',
     courseId: 'CRS-CAR-10',
     courseName: 'Fast-Track Car (10 Lessons)',
     lessonType: 'refresher',
@@ -345,15 +423,15 @@ export const INITIAL_SCHEDULED_LESSONS: ScheduledLesson[] = [
     learnerId: 'LRN-2004',
     learnerName: 'Meenakshi Iyer',
     learnerPhone: '+91 99802 55321',
-    instructorId: 'INS-02',
-    instructorName: 'Suresh Babu',
-    vehicleId: 'VEH-2W-01',
-    vehicleRegistration: 'KA-05-DS-1108',
+    instructorId: 'INS-05',
+    instructorName: 'Kavita Rao',
+    vehicleId: 'VEH-2W-02',
+    vehicleRegistration: 'KA-03-DS-1109',
     courseId: 'CRS-2W-8',
-    courseName: 'Two-Wheeler Gearless (8 Lessons)',
+    courseName: 'Two-Wheeler Gearless (10 Lessons)',
     lessonType: 'scooter',
     date: '2026-12-19',
-    startTime: '16:00',
+    startTime: '14:00',
     durationMinutes: 30,
     pickupLocation: '7, 4th Block, Jayanagar, Bengaluru',
     status: 'scheduled',
@@ -389,10 +467,34 @@ export const INITIAL_SCHEDULED_LESSONS: ScheduledLesson[] = [
     courseName: 'Comprehensive Car (20 Lessons)',
     lessonType: 'car',
     date: '2026-12-21',
-    startTime: '09:30',
+    startTime: '12:00',
     durationMinutes: 45,
     pickupLocation: '214, Sector 2, HSR Layout, Bengaluru',
     status: 'scheduled',
   },
 ]
 
+export const INITIAL_TRAFFIC_FINES: TrafficFine[] = [
+  {
+    id: 'FINE-201',
+    vehicleId: 'VEH-CAR-01',
+    vehicleRegistration: 'KA-03-DS-4410',
+    instructorId: 'INS-01',
+    instructorName: 'Vikram Singh',
+    fineDate: '2026-12-12',
+    amount: 500,
+    reason: 'Stop line violation during peak traffic practice',
+    status: 'unpaid',
+  },
+  {
+    id: 'FINE-202',
+    vehicleId: 'VEH-2W-01',
+    vehicleRegistration: 'KA-05-DS-1108',
+    instructorId: 'INS-02',
+    instructorName: 'Suresh Babu',
+    fineDate: '2026-12-03',
+    amount: 1000,
+    reason: 'No-parking zone halt near Indiranagar Metro',
+    status: 'paid',
+  },
+]

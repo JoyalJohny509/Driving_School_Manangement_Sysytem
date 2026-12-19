@@ -1,13 +1,23 @@
 import { useMemo, useState } from 'react'
-import { Car, CheckCircle2, Search, Wrench } from 'lucide-react'
+import { AlertTriangle, Car, CheckCircle2, Search, Wrench } from 'lucide-react'
 import {
   EmptyState,
   ErrorState,
   LoadingState,
 } from '@/components/shared/StateViews'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import {
   Table,
@@ -17,22 +27,32 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Textarea } from '@/components/ui/textarea'
 import { StatCard } from '@/features/office/components/StatCard'
 import {
   useInstructors,
+  useReportVehicleBreakdown,
+  useScheduledLessons,
   useUpdateVehicle,
   useVehicles,
 } from '../hooks/useSchedulingQueries'
-import type { FleetVehicleType, VehicleStatus } from '../types'
+import type { FleetVehicle, FleetVehicleType, VehicleStatus } from '../types'
 
 export function VehiclesPage() {
   const { data: vehicles, isLoading, isError, refetch } = useVehicles()
   const { data: instructors = [] } = useInstructors()
+  const { data: lessons = [] } = useScheduledLessons()
   const updateVehicle = useUpdateVehicle()
+  const reportBreakdown = useReportVehicleBreakdown()
 
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState<FleetVehicleType | 'all'>('all')
   const [statusFilter, setStatusFilter] = useState<VehicleStatus | 'all'>('all')
+
+  const [breakdownVehicle, setBreakdownVehicle] =
+    useState<FleetVehicle | null>(null)
+  const [breakdownReason, setBreakdownReason] = useState('')
+  const [replacementId, setReplacementId] = useState('')
 
   const stats = useMemo(() => {
     if (!vehicles) return { cars: 0, scooters: 0, available: 0, maintenance: 0 }
@@ -59,6 +79,23 @@ export function VehiclesPage() {
     })
   }, [vehicles, search, typeFilter, statusFilter])
 
+  const affectedLessons = useMemo(() => {
+    if (!breakdownVehicle) return []
+    return lessons.filter(
+      (l) => l.vehicleId === breakdownVehicle.id && l.status === 'scheduled'
+    )
+  }, [breakdownVehicle, lessons])
+
+  const replacementOptions = useMemo(() => {
+    if (!breakdownVehicle || !vehicles) return []
+    return vehicles.filter(
+      (v) =>
+        v.id !== breakdownVehicle.id &&
+        v.vehicleType === breakdownVehicle.vehicleType &&
+        v.status === 'available'
+    )
+  }, [breakdownVehicle, vehicles])
+
   if (isLoading) {
     return <LoadingState rows={6} />
   }
@@ -73,6 +110,18 @@ export function VehiclesPage() {
     )
   }
 
+  const handleConfirmBreakdown = async () => {
+    if (!breakdownVehicle || !breakdownReason.trim()) return
+    await reportBreakdown.mutateAsync({
+      vehicleId: breakdownVehicle.id,
+      reason: breakdownReason.trim(),
+      replacementVehicleId: replacementId || undefined,
+    })
+    setBreakdownVehicle(null)
+    setBreakdownReason('')
+    setReplacementId('')
+  }
+
   return (
     <div className="space-y-6">
       <div>
@@ -80,8 +129,8 @@ export function VehiclesPage() {
           Vehicle &amp; Fleet Management
         </h2>
         <p className="text-sm text-muted-foreground">
-          Manage 12 training cars and 6 scooters, instructor assignments, and
-          maintenance schedules.
+          Manage 12 training cars and 6 scooters, insurance/permit expiries,
+          fuel &amp; repair costs, and breakdown replacements.
         </p>
       </div>
 
@@ -168,83 +217,77 @@ export function VehiclesPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Vehicle &amp; Reg No.</TableHead>
-                <TableHead>Type &amp; Transmission</TableHead>
+                <TableHead>Docs &amp; Expiries</TableHead>
+                <TableHead>Fuel &amp; Repair</TableHead>
                 <TableHead>Assigned Instructor</TableHead>
-                <TableHead>Maintenance Info</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead className="text-right">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filtered.map((veh) => (
-                <TableRow key={veh.id}>
-                  <TableCell>
-                    <div className="space-y-0.5">
-                      <p className="font-mono text-xs font-semibold">
-                        {veh.registrationNumber}
+              {filtered.map((veh) => {
+                const highCost =
+                  veh.breakdownCount >= 2 || veh.repairExpenses >= 10000
+                return (
+                  <TableRow key={veh.id}>
+                    <TableCell>
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-mono text-xs font-semibold">
+                            {veh.registrationNumber}
+                          </p>
+                          {highCost && (
+                            <Badge variant="destructive" className="text-[10px]">
+                              High Cost / Breakdowns ({veh.breakdownCount})
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {veh.model} · {veh.transmission}
+                        </p>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-xs">
+                      <p>Ins: {veh.insuranceExpiry}</p>
+                      <p className="text-muted-foreground">
+                        Permit: {veh.permitExpiry}
                       </p>
-                      <p className="text-xs text-muted-foreground">
-                        {veh.model}
+                    </TableCell>
+                    <TableCell className="text-xs">
+                      <p>Fuel: ₹{veh.fuelExpenses.toLocaleString('en-IN')}</p>
+                      <p className="text-muted-foreground">
+                        Repair: ₹{veh.repairExpenses.toLocaleString('en-IN')}
                       </p>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex flex-wrap gap-1.5">
-                      <Badge variant="outline" className="capitalize">
-                        {veh.vehicleType}
-                      </Badge>
-                      <Badge variant="secondary" className="capitalize">
-                        {veh.transmission}
-                      </Badge>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <Select
-                      value={veh.assignedInstructorId ?? ''}
-                      aria-label={`Assign instructor for ${veh.registrationNumber}`}
-                      className="h-8 w-44 text-xs"
-                      onChange={(e) =>
-                        updateVehicle.mutate({
-                          vehicleId: veh.id,
-                          patch: {
-                            assignedInstructorId: e.target.value || null,
-                          },
-                        })
-                      }
-                    >
-                      <option value="">Unassigned</option>
-                      {instructors
-                        .filter((i) => i.status === 'active')
-                        .map((inst) => (
-                          <option key={inst.id} value={inst.id}>
-                            {inst.name}
-                          </option>
-                        ))}
-                    </Select>
-                  </TableCell>
-                  <TableCell className="text-xs">
-                    <p>Next due: {veh.nextServiceDue}</p>
-                    <p className="text-muted-foreground">
-                      {veh.maintenanceNotes ?? `Last: ${veh.lastServiceDate}`}
-                    </p>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <Badge
-                        variant={
-                          veh.status === 'available'
-                            ? 'success'
-                            : veh.status === 'in_use'
-                              ? 'default'
-                              : 'warning'
+                    </TableCell>
+                    <TableCell>
+                      <Select
+                        value={veh.assignedInstructorId ?? ''}
+                        aria-label={`Assign instructor for ${veh.registrationNumber}`}
+                        className="h-8 w-40 text-xs"
+                        onChange={(e) =>
+                          updateVehicle.mutate({
+                            vehicleId: veh.id,
+                            patch: {
+                              assignedInstructorId: e.target.value || null,
+                            },
+                          })
                         }
-                        className="capitalize"
                       >
-                        {veh.status.replace('_', ' ')}
-                      </Badge>
+                        <option value="">Unassigned</option>
+                        {instructors
+                          .filter((i) => i.status === 'active')
+                          .map((inst) => (
+                            <option key={inst.id} value={inst.id}>
+                              {inst.name}
+                            </option>
+                          ))}
+                      </Select>
+                    </TableCell>
+                    <TableCell>
                       <Select
                         value={veh.status}
                         aria-label={`Change status for ${veh.registrationNumber}`}
-                        className="h-7 w-36 text-xs"
+                        className="h-8 w-36 text-xs"
                         onChange={(e) =>
                           updateVehicle.mutate({
                             vehicleId: veh.id,
@@ -260,15 +303,114 @@ export function VehiclesPage() {
                           Under Maintenance
                         </option>
                       </Select>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {veh.status !== 'under_maintenance' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setBreakdownVehicle(veh)
+                            setBreakdownReason('')
+                            setReplacementId('')
+                          }}
+                        >
+                          <AlertTriangle className="size-3.5 text-amber-600" />
+                          Breakdown
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
             </TableBody>
           </Table>
         </Card>
       )}
+
+      {/* Breakdown Dialog */}
+      <Dialog
+        open={Boolean(breakdownVehicle)}
+        onOpenChange={(open) => {
+          if (!open) setBreakdownVehicle(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              Report Vehicle Breakdown — {breakdownVehicle?.registrationNumber}
+            </DialogTitle>
+            <DialogDescription>
+              Marks vehicle unavailable, swaps affected scheduled lessons to a
+              replacement vehicle, and notifies learners.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 text-sm">
+            <div className="rounded-lg border bg-muted/40 p-3 text-xs">
+              <p className="font-semibold">
+                Affected Scheduled Lessons: {affectedLessons.length}
+              </p>
+              {affectedLessons.map((l) => (
+                <p key={l.id} className="mt-1 text-muted-foreground">
+                  • {l.date} {l.startTime} — {l.learnerName} ({l.instructorName})
+                </p>
+              ))}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="bd-reason">Breakdown Reason *</Label>
+              <Textarea
+                id="bd-reason"
+                value={breakdownReason}
+                onChange={(e) => setBreakdownReason(e.target.value)}
+                placeholder="e.g. Clutch cable snapped during morning session"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="bd-replace">
+                Suggested Replacement Vehicle ({replacementOptions.length}{' '}
+                available)
+              </Label>
+              <Select
+                id="bd-replace"
+                value={replacementId}
+                onChange={(e) => setReplacementId(e.target.value)}
+              >
+                <option value="">
+                  Do not auto-swap (reschedule manually)
+                </option>
+                {replacementOptions.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.registrationNumber} — {opt.model} ({opt.transmission})
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setBreakdownVehicle(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={
+                !breakdownReason.trim() || reportBreakdown.isPending
+              }
+              onClick={() => void handleConfirmBreakdown()}
+            >
+              {reportBreakdown.isPending
+                ? 'Processing...'
+                : 'Confirm Breakdown & Notify'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
-

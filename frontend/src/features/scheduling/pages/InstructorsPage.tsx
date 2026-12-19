@@ -22,6 +22,7 @@ import { InstructorFormDialog } from '../components/InstructorFormDialog'
 import {
   useInstructors,
   useScheduledLessons,
+  useToggleInstructorAbsence,
   useUpdateInstructorStatus,
   useVehicles,
 } from '../hooks/useSchedulingQueries'
@@ -38,6 +39,7 @@ export function InstructorsPage() {
   const { data: vehicles = [] } = useVehicles()
   const { data: lessons = [] } = useScheduledLessons()
   const updateStatus = useUpdateInstructorStatus()
+  const toggleAbsence = useToggleInstructorAbsence()
 
   const [search, setSearch] = useState('')
   const [specFilter, setSpecFilter] = useState<InstructorSpecialization | 'all'>(
@@ -206,23 +208,47 @@ export function InstructorsPage() {
                       )}
                     </TableCell>
                     <TableCell className="text-xs whitespace-nowrap">
-                      {inst.availableFrom} – {inst.availableTo}
+                      <p>
+                        {inst.availableFrom} – {inst.availableTo}
+                      </p>
+                      <p className="capitalize text-muted-foreground">
+                        {inst.shift.replace('_', ' ')} shift · {inst.gender}
+                      </p>
                     </TableCell>
                     <TableCell>
                       <Badge variant="secondary">{todayCount} today</Badge>
                     </TableCell>
                     <TableCell>
-                      <Badge
-                        variant={
-                          inst.status === 'active' ? 'success' : 'secondary'
-                        }
-                        className="capitalize"
-                      >
-                        {inst.status}
-                      </Badge>
+                      <div className="flex flex-wrap gap-1">
+                        <Badge
+                          variant={
+                            inst.status === 'active' ? 'success' : 'secondary'
+                          }
+                          className="capitalize"
+                        >
+                          {inst.status}
+                        </Badge>
+                        {inst.isAbsent && (
+                          <Badge variant="destructive">Absent</Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1.5">
+                        {inst.status === 'active' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              toggleAbsence.mutate({
+                                instructorId: inst.id,
+                                isAbsent: !inst.isAbsent,
+                              })
+                            }
+                          >
+                            {inst.isAbsent ? 'Mark Present' : 'Mark Absent'}
+                          </Button>
+                        )}
                         <Button
                           size="sm"
                           variant="ghost"

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   CheckCircle2,
   Clock,
@@ -22,6 +22,11 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Select } from '@/components/ui/select'
+import {
+  cacheTodaySchedule,
+  getCachedTodaySchedule,
+  type CachedScheduleLesson,
+} from '@/lib/offline/db'
 import {
   useInstructors,
   useScheduledLessons,
@@ -48,6 +53,9 @@ export function InstructorTodaySchedulePage() {
   const updateStatus = useUpdateLessonStatus()
 
   const [selectedInstructorId, setSelectedInstructorId] = useState('INS-01')
+  const [cachedFallback, setCachedFallback] = useState<CachedScheduleLesson[]>(
+    []
+  )
 
   const todaysLessons = useMemo(() => {
     if (!lessons) return []
@@ -57,6 +65,27 @@ export function InstructorTodaySchedulePage() {
       )
       .sort((a, b) => a.startTime.localeCompare(b.startTime))
   }, [lessons, selectedInstructorId])
+
+  useEffect(() => {
+    if (todaysLessons.length > 0) {
+      const mapped: CachedScheduleLesson[] = todaysLessons.map((l) => ({
+        id: l.id,
+        timeSlot: formatTimeRange(l.startTime, l.durationMinutes),
+        learnerId: l.learnerId,
+        learnerName: l.learnerName,
+        pickupAddress: l.pickupLocation,
+        vehiclePlate: l.vehicleRegistration,
+        status: l.status,
+      }))
+      void cacheTodaySchedule(TODAY, selectedInstructorId, mapped)
+    } else if (!navigator.onLine) {
+      void getCachedTodaySchedule(TODAY).then((cached) => {
+        if (cached && cached.instructorId === selectedInstructorId) {
+          setCachedFallback(cached.lessons)
+        }
+      })
+    }
+  }, [todaysLessons, selectedInstructorId])
 
   const activeCount = todaysLessons.filter(
     (l) => l.status !== 'cancelled'
@@ -140,7 +169,29 @@ export function InstructorTodaySchedulePage() {
       </Card>
 
       {/* Lessons List */}
-      {todaysLessons.length === 0 ? (
+      {todaysLessons.length === 0 && cachedFallback.length > 0 ? (
+        <div className="space-y-3">
+          <Badge variant="warning">Showing offline cached schedule</Badge>
+          {cachedFallback.map((lesson) => (
+            <Card key={lesson.id} className="py-4">
+              <CardContent className="space-y-1 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline" className="font-mono">
+                    {lesson.timeSlot}
+                  </Badge>
+                  <span className="font-semibold">{lesson.learnerName}</span>
+                  <Badge variant="secondary" className="capitalize">
+                    {lesson.status.replace('_', ' ')}
+                  </Badge>
+                </div>
+                <p className="text-muted-foreground">
+                  Pickup: {lesson.pickupAddress} · Vehicle: {lesson.vehiclePlate}
+                </p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : todaysLessons.length === 0 ? (
         <EmptyState
           title="No lessons assigned today"
           description="You have no scheduled lessons for today."

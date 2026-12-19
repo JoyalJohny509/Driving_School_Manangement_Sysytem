@@ -34,6 +34,10 @@ import {
 } from '@/components/ui/table'
 import { StatCard } from '@/features/office/components/StatCard'
 import type { PaymentMode } from '@/features/office/enrollmentTypes'
+import {
+  useInstructors,
+  useScheduledLessons,
+} from '@/features/scheduling/hooks/useSchedulingQueries'
 import { GstInvoiceDialog } from '../components/GstInvoiceDialog'
 import { RecordPaymentDialog } from '../components/RecordPaymentDialog'
 import { RevenueCharts } from '../components/RevenueCharts'
@@ -56,6 +60,8 @@ export function PaymentsPage() {
     isError: summariesError,
     refetch: refetchSummaries,
   } = useLearnerFeeSummaries()
+  const { data: instructors = [] } = useInstructors()
+  const { data: lessons = [] } = useScheduledLessons()
 
   const [search, setSearch] = useState('')
   const [dateFilter, setDateFilter] = useState('')
@@ -426,6 +432,55 @@ export function PaymentsPage() {
         defaultEnrollmentId={defaultEnrollmentId}
         onViewInvoice={(tx) => setInvoiceTx(tx)}
       />
+
+      {/* Instructor Teaching Hours & Payouts */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">
+            Instructor Teaching Hours &amp; Payouts
+          </CardTitle>
+          <CardDescription>
+            Calculated from logged lesson hours and configured instructor hourly
+            rates
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="p-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Instructor</TableHead>
+                <TableHead>Hourly Rate</TableHead>
+                <TableHead>Hours Taught</TableHead>
+                <TableHead className="text-right">Estimated Payout</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {instructors
+                .filter((i) => i.status === 'active')
+                .map((inst) => {
+                  const instMins = lessons
+                    .filter(
+                      (l) =>
+                        l.instructorId === inst.id && l.status !== 'cancelled'
+                    )
+                    .reduce((s, l) => s + l.durationMinutes, 0)
+                  const hours = Number((instMins / 60).toFixed(2))
+                  const payout = Math.round(hours * inst.hourlyRate)
+                  return (
+                    <TableRow key={inst.id}>
+                      <TableCell className="font-medium">{inst.name}</TableCell>
+                      <TableCell>₹{inst.hourlyRate}/hr</TableCell>
+                      <TableCell>{hours} hrs</TableCell>
+                      <TableCell className="text-right font-semibold">
+                        ₹{payout.toLocaleString('en-IN')}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       <GstInvoiceDialog
         transaction={invoiceTx}

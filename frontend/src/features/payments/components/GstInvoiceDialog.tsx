@@ -35,7 +35,7 @@ export function GstInvoiceDialog({
   if (!transaction) return null
 
   const safeRate = Number.isFinite(gstRate) && gstRate >= 0 ? gstRate : 0
-  const breakdown = calculateGstBreakdown(transaction.amount, safeRate)
+  const breakdown = calculateGstBreakdown(transaction.schoolFeeAmount, safeRate)
   const halfRate = safeRate / 2
 
   return (
@@ -150,10 +150,13 @@ export function GstInvoiceDialog({
               <tbody>
                 <tr className="border-t">
                   <td className="p-2.5">
-                    <p className="font-medium">{transaction.courseName}</p>
+                    <p className="font-medium">
+                      School Service Fee — {transaction.courseName}
+                    </p>
                     <p className="text-muted-foreground">
-                      Enrollment {transaction.enrollmentId} — Installment #
-                      {transaction.installmentNumber}
+                      Category: {transaction.category.replace('_', ' ')} ·
+                      Enrollment {transaction.enrollmentId} (#
+                      {transaction.installmentNumber})
                     </p>
                   </td>
                   <td className="p-2.5 font-mono">{DEMO_GST_CONFIG.sacCode}</td>
@@ -161,6 +164,22 @@ export function GstInvoiceDialog({
                     ₹{breakdown.taxableAmount.toLocaleString('en-IN')}
                   </td>
                 </tr>
+                {transaction.govtFeeAmount > 0 && (
+                  <tr className="border-t bg-muted/20">
+                    <td className="p-2.5">
+                      <p className="font-medium">
+                        Government / RTO Statutory Fee (Pass-through, No GST)
+                      </p>
+                      <p className="text-muted-foreground">
+                        Listed separately from school service charges
+                      </p>
+                    </td>
+                    <td className="p-2.5 font-mono">—</td>
+                    <td className="p-2.5 text-right">
+                      ₹{transaction.govtFeeAmount.toLocaleString('en-IN')}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -168,7 +187,7 @@ export function GstInvoiceDialog({
           {/* Tax Breakdown */}
           <div className="ml-auto max-w-xs space-y-1.5 text-xs">
             <div className="flex justify-between text-muted-foreground">
-              <span>Taxable Value</span>
+              <span>School Taxable Value</span>
               <span>₹{breakdown.taxableAmount.toLocaleString('en-IN')}</span>
             </div>
             <div className="flex justify-between text-muted-foreground">
@@ -180,8 +199,12 @@ export function GstInvoiceDialog({
               <span>₹{breakdown.sgstAmount.toLocaleString('en-IN')}</span>
             </div>
             <div className="flex justify-between text-muted-foreground">
-              <span>Total GST ({safeRate}%)</span>
-              <span>₹{breakdown.totalGst.toLocaleString('en-IN')}</span>
+              <span>School Service Total (incl. GST)</span>
+              <span>₹{transaction.schoolFeeAmount.toLocaleString('en-IN')}</span>
+            </div>
+            <div className="flex justify-between text-muted-foreground">
+              <span>Govt / RTO Statutory Fee (0% GST)</span>
+              <span>₹{transaction.govtFeeAmount.toLocaleString('en-IN')}</span>
             </div>
             <Separator />
             <div className="flex justify-between text-sm font-bold">
