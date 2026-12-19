@@ -1,14 +1,8 @@
-import React, { createContext, useContext, useState } from 'react'
+import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ROLE_CONFIG, type DemoUser, type UserRole } from '@/types/roles'
+import { ROLE_CONFIG, type UserRole } from '@/types/roles'
+import { RoleContext } from './role-context'
 
-interface RoleContextValue {
-  role: UserRole
-  user: DemoUser
-  setRole: (role: UserRole) => void
-}
-
-const RoleContext = createContext<RoleContextValue | null>(null)
 const ROLE_STORAGE_KEY = 'driveflow_active_role'
 
 function getInitialRole(): UserRole {
@@ -41,12 +35,3 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     </RoleContext.Provider>
   )
 }
-
-export function useRole(): RoleContextValue {
-  const ctx = useContext(RoleContext)
-  if (!ctx) {
-    throw new Error('useRole must be used within a RoleProvider')
-  }
-  return ctx
-}
-
