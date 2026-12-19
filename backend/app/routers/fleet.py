@@ -176,6 +176,157 @@ async def update_instructor(
     return _serialize_instructor(dict(row))
 
 
+@router.post("/instructors/{instructor_id}/sick-day")
+async def report_instructor_sick_day(
+    instructor_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(require_role("owner", "office")),
+):
+    instructor = (
+        await db.execute(
+            text(
+                """
+                UPDATE instructors
+                SET is_available = false
+                WHERE id = :id
+                RETURNING id, user_id, full_name, phone, gender, shift_start, shift_end, hourly_rate, is_available
+                """
+            ),
+            {"id": str(instructor_id)},
+        )
+    ).mappings().first()
+    if not instructor:
+        raise AppError("NOT_FOUND", "Instructor not found", status_code=404)
+
+    affected = (
+        await db.execute(
+            text(
+                """
+                SELECT l.id, l.learner_id, l.slot, lr.full_name AS learner_name,
+                       lr.user_id AS learner_user_id, lr.parent_user_id AS parent_user_id,
+                       lower(l.slot) AS start_time, upper(l.slot) AS end_time, l.status
+                FROM lessons l
+                JOIN learners lr ON lr.id = l.learner_id
+                WHERE l.instructor_id = :id
+                  AND l.status IN ('scheduled', 'reassigned')
+                  AND upper(l.slot) > now()
+                ORDER BY lower(l.slot) ASC
+                """
+            ),
+            {"id": str(instructor_id)},
+        )
+    ).mappings().all()
+
+    reassigned_items = []
+    unassigned_items = []
+    notifications_sent = 0
+
+    for r in affected:
+        start_ist = r["start_time"].astimezone(IST)
+        end_ist = r["end_time"].astimezone(IST)
+        replacement = (
+            await db.execute(
+                text(
+                    """
+                    SELECT i.id, i.full_name
+                    FROM instructors i
+                    WHERE i.is_available = true
+                      AND i.id <> :old_id
+                      AND i.shift_start <= :start_t
+                      AND i.shift_end >= :end_t
+                      AND NOT EXISTS (
+                          SELECT 1 FROM lessons l2
+                          WHERE l2.instructor_id = i.id
+                            AND l2.status IN ('scheduled', 'reassigned')
+                            AND l2.slot && :slot
+                      )
+                    ORDER BY i.full_name ASC
+                    LIMIT 1
+                    """
+                ),
+                {
+                    "old_id": str(instructor_id),
+                    "start_t": start_ist.time(),
+                    "end_t": end_ist.time(),
+                    "slot": r["slot"],
+                },
+            )
+        ).mappings().first()
+
+        slot_str = start_ist.strftime("%d %b %Y, %I:%M %p IST")
+        if replacement:
+            await db.execute(
+                text("UPDATE lessons SET instructor_id = :new_id, status = 'reassigned' WHERE id = :lid"),
+                {"new_id": str(replacement["id"]), "lid": str(r["id"])},
+            )
+            msg_learner = (
+                f"Schedule update: Instructor {instructor['full_name']} is on sick leave. "
+                f"Your lesson on {slot_str} has been moved to {replacement['full_name']}."
+            )
+            reassigned_items.append(
+                {
+                    "lesson_id": str(r["id"]),
+                    "learner_name": r["learner_name"],
+                    "start_time": start_ist.isoformat(),
+                    "new_instructor_id": str(replacement["id"]),
+                    "new_instructor_name": replacement["full_name"],
+                }
+            )
+        else:
+            msg_learner = (
+                f"Schedule update: Instructor {instructor['full_name']} is on sick leave "
+                f"for your lesson on {slot_str}. Our team will contact you to reschedule."
+            )
+            unassigned_items.append(
+                {
+                    "lesson_id": str(r["id"]),
+                    "learner_name": r["learner_name"],
+                    "start_time": start_ist.isoformat(),
+                }
+            )
+
+        if r["learner_user_id"] is not None:
+            await notify(db, r["learner_user_id"], "instructor_sick_day", msg_learner, channel="whatsapp", commit=False)
+            notifications_sent += 1
+        if r["parent_user_id"] is not None:
+            await notify(
+                db,
+                r["parent_user_id"],
+                "instructor_sick_day",
+                f"({r['learner_name']}) {msg_learner}",
+                channel="whatsapp",
+                commit=False,
+            )
+            notifications_sent += 1
+
+    await log_audit(
+        db=db,
+        actor_user_id=current_user.get("id"),
+        action="instructor_sick_day",
+        entity_type="instructor",
+        entity_id=instructor_id,
+        payload={
+            "instructor_name": instructor["full_name"],
+            "affected_count": len(affected),
+            "reassigned_count": len(reassigned_items),
+            "unassigned_count": len(unassigned_items),
+            "notifications_sent": notifications_sent,
+        },
+        commit=False,
+    )
+    await db.commit()
+
+    return {
+        "instructor": _serialize_instructor(dict(instructor)),
+        "affected_lessons_count": len(affected),
+        "reassigned_count": len(reassigned_items),
+        "unassigned_count": len(unassigned_items),
+        "notifications_sent": notifications_sent,
+        "reassigned": reassigned_items,
+        "unassigned": unassigned_items,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Vehicles
 # ---------------------------------------------------------------------------
@@ -306,7 +457,7 @@ async def report_vehicle_breakdown(
         await db.execute(
             text(
                 """
-                SELECT l.id, l.learner_id, lr.full_name AS learner_name,
+                SELECT l.id, l.learner_id, l.vehicle_kind, l.slot, lr.full_name AS learner_name,
                        lr.user_id AS learner_user_id, lr.parent_user_id AS parent_user_id,
                        lower(l.slot) AS start_time, upper(l.slot) AS end_time, l.status
                 FROM lessons l
@@ -322,17 +473,82 @@ async def report_vehicle_breakdown(
     ).mappings().all()
 
     notifications_sent = 0
+    reassigned_items = []
+    unassigned_items = []
+    affected_out = []
+
     for r in affected:
-        slot_str = r["start_time"].astimezone(IST).strftime("%d %b %Y, %I:%M %p IST")
+        start_ist = r["start_time"].astimezone(IST)
+        end_ist = r["end_time"].astimezone(IST)
+        slot_str = start_ist.strftime("%d %b %Y, %I:%M %p IST")
+
+        replacement = (
+            await db.execute(
+                text(
+                    """
+                    SELECT v.id, v.reg_number, v.model
+                    FROM vehicles v
+                    WHERE v.is_available = true
+                      AND v.id <> :old_id
+                      AND v.vehicle_kind = :vkind
+                      AND NOT EXISTS (
+                          SELECT 1 FROM lessons l2
+                          WHERE l2.vehicle_id = v.id
+                            AND l2.status IN ('scheduled', 'reassigned')
+                            AND l2.slot && :slot
+                      )
+                    ORDER BY v.breakdown_count ASC, v.reg_number ASC
+                    LIMIT 1
+                    """
+                ),
+                {
+                    "old_id": str(vehicle_id),
+                    "vkind": r["vehicle_kind"],
+                    "slot": r["slot"],
+                },
+            )
+        ).mappings().first()
+
+        new_status = str(r["status"])
+        if replacement:
+            await db.execute(
+                text("UPDATE lessons SET vehicle_id = :new_vid, status = 'reassigned' WHERE id = :lid"),
+                {"new_vid": str(replacement["id"]), "lid": str(r["id"])},
+            )
+            new_status = "reassigned"
+            msg_learner = (
+                f"Vehicle update: {vehicle['model']} ({vehicle['reg_number']}) for your lesson "
+                f"on {slot_str} broke down. Your lesson has been moved to "
+                f"{replacement['model']} ({replacement['reg_number']})."
+            )
+            reassigned_items.append(
+                {
+                    "lesson_id": str(r["id"]),
+                    "learner_name": r["learner_name"],
+                    "start_time": start_ist.isoformat(),
+                    "new_vehicle_id": str(replacement["id"]),
+                    "new_vehicle_reg": replacement["reg_number"],
+                }
+            )
+        else:
+            msg_learner = (
+                f"Heads up: Vehicle {vehicle['model']} ({vehicle['reg_number']}) for your "
+                f"lesson on {slot_str} reported a breakdown. Our team is reassigning your lesson."
+            )
+            unassigned_items.append(
+                {
+                    "lesson_id": str(r["id"]),
+                    "learner_name": r["learner_name"],
+                    "start_time": start_ist.isoformat(),
+                }
+            )
+
         if r["learner_user_id"] is not None:
             await notify(
                 db=db,
                 user_id=r["learner_user_id"],
                 notif_type="breakdown_alert",
-                message=(
-                    f"Heads up: Vehicle {vehicle['model']} ({vehicle['reg_number']}) for your "
-                    f"lesson on {slot_str} reported a breakdown. Our team is reassigning your lesson."
-                ),
+                message=msg_learner,
                 channel="whatsapp",
                 commit=False,
             )
@@ -342,15 +558,23 @@ async def report_vehicle_breakdown(
                 db=db,
                 user_id=r["parent_user_id"],
                 notif_type="breakdown_alert",
-                message=(
-                    f"Heads up: Vehicle {vehicle['model']} ({vehicle['reg_number']}) for "
-                    f"{r['learner_name']}'s lesson on {slot_str} reported a breakdown. "
-                    f"Our team is reassigning it."
-                ),
+                message=f"({r['learner_name']}) {msg_learner}",
                 channel="whatsapp",
                 commit=False,
             )
             notifications_sent += 1
+
+        affected_out.append(
+            {
+                "id": str(r["id"]),
+                "learner_id": str(r["learner_id"]),
+                "learner_name": r["learner_name"],
+                "start_time": start_ist.isoformat(),
+                "end_time": end_ist.isoformat(),
+                "status": new_status,
+                "new_vehicle_reg": replacement["reg_number"] if replacement else None,
+            }
+        )
 
     await log_audit(
         db=db,
@@ -361,6 +585,8 @@ async def report_vehicle_breakdown(
         payload={
             "reg_number": vehicle["reg_number"],
             "affected_lessons_count": len(affected),
+            "reassigned_count": len(reassigned_items),
+            "unassigned_count": len(unassigned_items),
             "notifications_sent": notifications_sent,
         },
         commit=False,
@@ -371,18 +597,12 @@ async def report_vehicle_breakdown(
     return {
         "vehicle": _serialize_vehicle(dict(vehicle)),
         "affected_lessons_count": len(affected),
+        "reassigned_count": len(reassigned_items),
+        "unassigned_count": len(unassigned_items),
         "notifications_sent": notifications_sent,
-        "affected_lessons": [
-            {
-                "id": str(r["id"]),
-                "learner_id": str(r["learner_id"]),
-                "learner_name": r["learner_name"],
-                "start_time": r["start_time"].astimezone(IST).isoformat(),
-                "end_time": r["end_time"].astimezone(IST).isoformat(),
-                "status": str(r["status"]),
-            }
-            for r in affected
-        ],
+        "reassigned": reassigned_items,
+        "unassigned": unassigned_items,
+        "affected_lessons": affected_out,
     }
 
 

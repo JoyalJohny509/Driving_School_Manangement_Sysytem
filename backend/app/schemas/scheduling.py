@@ -11,12 +11,13 @@ class LessonCreate(BaseModel):
     vehicle_id: UUID
     vehicle_kind: Literal["car", "scooter"]
     start_time: datetime
+    duration_minutes: Literal[30, 45, 60] | None = None
     home_pickup: bool = False
     is_extra_lesson: bool = False
 
 
 class LessonStatusUpdate(BaseModel):
-    status: Literal["scheduled", "completed", "cancelled", "no_show", "reassigned"]
+    status: Literal["scheduled", "completed", "cancelled", "late_cancelled", "reassigned"]
 
 
 class LessonReassignRequest(BaseModel):
