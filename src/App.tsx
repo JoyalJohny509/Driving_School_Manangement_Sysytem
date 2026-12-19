@@ -13,6 +13,11 @@ import { EnrollmentsPage } from '@/features/office/pages/EnrollmentsPage'
 import { LearnerProfilePage } from '@/features/office/pages/LearnerProfilePage'
 import { LearnersPage } from '@/features/office/pages/LearnersPage'
 import { LicenceManagementPage } from '@/features/office/pages/LicenceManagementPage'
+import { OwnerDashboardPage } from '@/features/owner/pages/OwnerDashboardPage'
+import { OwnerFleetPage } from '@/features/owner/pages/OwnerFleetPage'
+import { OwnerPerformancePage } from '@/features/owner/pages/OwnerPerformancePage'
+import { OwnerReportsPage } from '@/features/owner/pages/OwnerReportsPage'
+import { OwnerRevenuePage } from '@/features/owner/pages/OwnerRevenuePage'
 import { PaymentsPage } from '@/features/payments/pages/PaymentsPage'
 import { InstructorTodaySchedulePage } from '@/features/scheduling/pages/InstructorTodaySchedulePage'
 import { InstructorsPage } from '@/features/scheduling/pages/InstructorsPage'
@@ -47,6 +52,12 @@ function RoleRoutes() {
         />
         <Route path="/learner/profile" element={<LearnerSelfProfilePage />} />
         <Route path="/learner/payments" element={<LearnerSelfProfilePage />} />
+        <Route path="/owner" element={<OwnerDashboardPage />} />
+        <Route path="/owner/revenue" element={<OwnerRevenuePage />} />
+        <Route path="/owner/expenses" element={<OwnerFleetPage />} />
+        <Route path="/owner/performance" element={<OwnerPerformancePage />} />
+        <Route path="/owner/dues" element={<OwnerReportsPage />} />
+        <Route path="/owner/reports" element={<OwnerReportsPage />} />
         <Route
           path="/office/learners/:learnerId"
           element={<LearnerProfilePage />}
@@ -57,7 +68,8 @@ function RoleRoutes() {
           return [
             ...(roleKey === 'office' ||
             roleKey === 'instructor' ||
-            roleKey === 'learner'
+            roleKey === 'learner' ||
+            roleKey === 'owner'
               ? []
               : [
                   <Route
@@ -81,7 +93,12 @@ function RoleRoutes() {
                   item.path !== '/learner/progress' &&
                   item.path !== '/learner/practice-tests' &&
                   item.path !== '/learner/profile' &&
-                  item.path !== '/learner/payments'
+                  item.path !== '/learner/payments' &&
+                  item.path !== '/owner/revenue' &&
+                  item.path !== '/owner/expenses' &&
+                  item.path !== '/owner/performance' &&
+                  item.path !== '/owner/dues' &&
+                  item.path !== '/owner/reports'
               )
               .map((item) => (
                 <Route
