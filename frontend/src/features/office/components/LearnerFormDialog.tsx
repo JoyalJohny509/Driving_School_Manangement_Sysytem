@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowRight, CheckCircle2 } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -52,7 +52,7 @@ export function LearnerFormDialog({
     register,
     handleSubmit,
     reset,
-    watch,
+    control,
     formState: { errors, isSubmitting },
   } = useForm<LearnerFormValues>({
     resolver: zodResolver(learnerFormSchema),
@@ -117,7 +117,7 @@ export function LearnerFormDialog({
     }
   }, [open, sourceEnquiry, reset])
 
-  const licenceStatus = watch('licenceStatus')
+  const licenceStatus = useWatch({ control, name: 'licenceStatus' })
   const requiresLicenceNumber =
     licenceStatus === 'learners_permit' || licenceStatus === 'permanent'
 
