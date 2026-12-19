@@ -9,6 +9,7 @@ import { EnrollmentsPage } from '@/features/office/pages/EnrollmentsPage'
 import { LearnerProfilePage } from '@/features/office/pages/LearnerProfilePage'
 import { LearnersPage } from '@/features/office/pages/LearnersPage'
 import { LicenceManagementPage } from '@/features/office/pages/LicenceManagementPage'
+import { PaymentsPage } from '@/features/payments/pages/PaymentsPage'
 import { InstructorTodaySchedulePage } from '@/features/scheduling/pages/InstructorTodaySchedulePage'
 import { InstructorsPage } from '@/features/scheduling/pages/InstructorsPage'
 import { SchedulingPage } from '@/features/scheduling/pages/SchedulingPage'
@@ -32,6 +33,7 @@ function RoleRoutes() {
         <Route path="/office/instructors" element={<InstructorsPage />} />
         <Route path="/office/vehicles" element={<VehiclesPage />} />
         <Route path="/office/schedule" element={<SchedulingPage />} />
+        <Route path="/office/payments" element={<PaymentsPage />} />
         <Route path="/instructor" element={<InstructorTodaySchedulePage />} />
         <Route
           path="/office/learners/:learnerId"
@@ -60,7 +62,8 @@ function RoleRoutes() {
                   item.path !== '/office/licences' &&
                   item.path !== '/office/instructors' &&
                   item.path !== '/office/vehicles' &&
-                  item.path !== '/office/schedule'
+                  item.path !== '/office/schedule' &&
+                  item.path !== '/office/payments'
               )
               .map((item) => (
                 <Route

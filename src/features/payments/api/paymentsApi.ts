@@ -1,0 +1,112 @@
+import { officeApi } from '@/features/office/api/officeApi'
+import { apiClient, USE_MOCK_API } from '@/lib/api/client'
+import {
+  calculateGstBreakdown,
+  DEMO_GST_CONFIG,
+} from '../config/gstConfig'
+import { INITIAL_PAYMENTS } from '../data/mockPaymentsData'
+import type { PaymentRecordFormValues } from '../schemas'
+import type { LearnerFeeSummary, PaymentTransaction } from '../types'
+
+let paymentsStore: PaymentTransaction[] = [...INITIAL_PAYMENTS]
+
+const delay = (ms = 100) => new Promise((resolve) => setTimeout(resolve, ms))
+
+export const paymentsApi = {
+  async getPayments(): Promise<PaymentTransaction[]> {
+    if (!USE_MOCK_API) {
+      return apiClient.get<PaymentTransaction[]>('/office/payments')
+    }
+    await delay()
+    return [...paymentsStore]
+  },
+
+  async getLearnerFeeSummaries(): Promise<LearnerFeeSummary[]> {
+    if (!USE_MOCK_API) {
+      return apiClient.get<LearnerFeeSummary[]>('/office/payments/summaries')
+    }
+    const enrollments = await officeApi.getEnrollments()
+    return enrollments.map((enr) => {
+      const installments = paymentsStore.filter(
+        (p) => p.enrollmentId === enr.id
+      )
+      const paymentStatus =
+        enr.balance <= 0
+          ? 'paid'
+          : enr.paidAmount > 0
+            ? 'partial'
+            : 'unpaid'
+
+      return {
+        enrollmentId: enr.id,
+        learnerId: enr.learnerId,
+        learnerName: enr.learnerName,
+        learnerPhone: enr.learnerPhone,
+        courseName: enr.courseName,
+        totalFee: enr.totalFee,
+        paidAmount: enr.paidAmount,
+        remainingBalance: enr.balance,
+        installmentCount: installments.length,
+        paymentStatus,
+      }
+    })
+  },
+
+  async recordPayment(
+    values: PaymentRecordFormValues
+  ): Promise<PaymentTransaction> {
+    if (!USE_MOCK_API) {
+      return apiClient.post<PaymentTransaction>('/office/payments', values)
+    }
+    await delay(100)
+
+    const enrollments = await officeApi.getEnrollments()
+    const enrollment = enrollments.find((e) => e.id === values.enrollmentId)
+    if (!enrollment) {
+      throw new Error('Selected enrollment not found')
+    }
+    if (values.amount > enrollment.balance) {
+      throw new Error(
+        `Payment amount (₹${values.amount.toLocaleString('en-IN')}) exceeds remaining balance (₹${enrollment.balance.toLocaleString('en-IN')})`
+      )
+    }
+
+    const updatedEnrollment = officeApi.applyEnrollmentPayment(
+      enrollment.id,
+      values.amount
+    )
+
+    const existingInstallments = paymentsStore.filter(
+      (p) => p.enrollmentId === enrollment.id
+    ).length
+    const rate = DEMO_GST_CONFIG.defaultGstRatePercent
+    const gst = calculateGstBreakdown(values.amount, rate)
+    const nextNum = 7001 + paymentsStore.length
+    const invSeq = 101 + paymentsStore.length
+
+    const created: PaymentTransaction = {
+      id: `PAY-${nextNum}`,
+      invoiceNumber: `INV-2026-0${invSeq}`,
+      enrollmentId: enrollment.id,
+      learnerId: enrollment.learnerId,
+      learnerName: enrollment.learnerName,
+      learnerPhone: enrollment.learnerPhone,
+      courseName: enrollment.courseName,
+      amount: values.amount,
+      paymentMode: values.paymentMode,
+      paymentDate: values.paymentDate,
+      transactionRef: values.transactionRef,
+      remarks: values.remarks || undefined,
+      status: updatedEnrollment.balance === 0 ? 'completed' : 'partial',
+      installmentNumber: existingInstallments + 1,
+      gstRatePercent: rate,
+      taxableAmount: gst.taxableAmount,
+      cgstAmount: gst.cgstAmount,
+      sgstAmount: gst.sgstAmount,
+    }
+
+    paymentsStore = [created, ...paymentsStore]
+    return created
+  },
+}
+

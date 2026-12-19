@@ -297,6 +297,30 @@ export const officeApi = {
     return updated
   },
 
+  applyEnrollmentPayment(enrollmentId: string, amount: number): Enrollment {
+    const existing = enrollmentsStore.find((e) => e.id === enrollmentId)
+    if (!existing) {
+      throw new Error(`Enrollment ${enrollmentId} not found`)
+    }
+    const nextPaid = existing.paidAmount + amount
+    const nextBalance = Math.max(0, existing.totalFee - nextPaid)
+    const nextStatus: EnrollmentStatus =
+      nextBalance === 0 && existing.status === 'pending_payment'
+        ? 'active'
+        : existing.status
+
+    const updated: Enrollment = {
+      ...existing,
+      paidAmount: nextPaid,
+      balance: nextBalance,
+      status: nextStatus,
+    }
+    enrollmentsStore = enrollmentsStore.map((e) =>
+      e.id === enrollmentId ? updated : e
+    )
+    return updated
+  },
+
   async getLicences(): Promise<LicenceRecord[]> {
     if (!USE_MOCK_API) {
       // Coordinate with FastAPI backend contract when available
