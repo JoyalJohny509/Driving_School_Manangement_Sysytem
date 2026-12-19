@@ -1,0 +1,82 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { AppShell } from '@/components/layout/AppShell'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { ROLE_NAVIGATION } from '@/config/navigation'
+import { RoleProvider } from '@/context/RoleContext'
+import { EnquiriesPage } from '@/features/office/pages/EnquiriesPage'
+import { LearnerProfilePage } from '@/features/office/pages/LearnerProfilePage'
+import { LearnersPage } from '@/features/office/pages/LearnersPage'
+import { OfficeDashboardPage } from '@/features/office/pages/OfficeDashboardPage'
+import { queryClient } from '@/lib/query-client'
+import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage'
+import { RoleDashboardPage } from '@/pages/RoleDashboardPage'
+import { ROLE_CONFIG, type UserRole } from '@/types/roles'
+
+function RoleRoutes() {
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route path="/" element={<Navigate to="/office" replace />} />
+        <Route path="/office" element={<OfficeDashboardPage />} />
+        <Route path="/office/leads" element={<EnquiriesPage />} />
+        <Route path="/office/learners" element={<LearnersPage />} />
+        <Route
+          path="/office/learners/:learnerId"
+          element={<LearnerProfilePage />}
+        />
+        {(Object.keys(ROLE_CONFIG) as UserRole[]).map((roleKey) => {
+          const basePath = ROLE_CONFIG[roleKey].basePath
+          const navItems = ROLE_NAVIGATION[roleKey]
+          return [
+            ...(roleKey === 'office'
+              ? []
+              : [
+                  <Route
+                    key={`${roleKey}-index`}
+                    path={basePath}
+                    element={<RoleDashboardPage />}
+                  />,
+                ]),
+            ...navItems
+              .slice(1)
+              .filter(
+                (item) =>
+                  item.path !== '/office/leads' &&
+                  item.path !== '/office/learners'
+              )
+              .map((item) => (
+                <Route
+                  key={item.path}
+                  path={item.path}
+                  element={
+                    <ModulePlaceholderPage
+                      module={item}
+                      roleLabel={ROLE_CONFIG[roleKey].label}
+                    />
+                  }
+                />
+              )),
+          ]
+        })}
+        <Route path="*" element={<Navigate to="/office" replace />} />
+      </Route>
+    </Routes>
+  )
+}
+
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <BrowserRouter>
+          <RoleProvider>
+            <RoleRoutes />
+          </RoleProvider>
+        </BrowserRouter>
+      </TooltipProvider>
+    </QueryClientProvider>
+  )
+}
+
+export default App

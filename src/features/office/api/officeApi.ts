@@ -1,0 +1,196 @@
+import { apiClient, USE_MOCK_API } from '@/lib/api/client'
+import {
+  FLEET_SUMMARY,
+  INITIAL_ENQUIRIES,
+  INITIAL_LEARNERS,
+  INITIAL_LESSONS,
+} from '../data/mockOfficeData'
+import type { EnquiryFormValues, LearnerFormValues } from '../schemas'
+import type {
+  Enquiry,
+  EnquiryStatus,
+  Learner,
+  LearnerLesson,
+  OfficeDashboardSummary,
+} from '../types'
+
+// Session-persistent mock store (replaced when FastAPI endpoints are connected)
+let enquiriesStore: Enquiry[] = [...INITIAL_ENQUIRIES]
+let learnersStore: Learner[] = [...INITIAL_LEARNERS]
+const lessonsStore: LearnerLesson[] = [...INITIAL_LESSONS]
+
+const delay = (ms = 120) => new Promise((resolve) => setTimeout(resolve, ms))
+
+export const officeApi = {
+  async getDashboardSummary(): Promise<OfficeDashboardSummary> {
+    if (!USE_MOCK_API) {
+      // Coordinate with FastAPI backend contract when available
+      return apiClient.get<OfficeDashboardSummary>('/office/dashboard')
+    }
+    await delay()
+
+    const activeLearners = learnersStore.filter(
+      (l) => l.status === 'active'
+    ).length
+    const newEnquiries = enquiriesStore.filter(
+      (e) => e.status === 'new'
+    ).length
+    const todaysLessons = lessonsStore.filter(
+      (l) => l.date === '2026-12-19' && l.status === 'scheduled'
+    )
+    const pendingLearners = learnersStore.filter((l) => l.pendingAmount > 0)
+    const pendingPaymentsAmount = pendingLearners.reduce(
+      (sum, l) => sum + l.pendingAmount,
+      0
+    )
+
+    return {
+      totalLearners: learnersStore.length,
+      activeLearners,
+      newEnquiries,
+      todaysScheduledLessons: todaysLessons.length,
+      pendingPaymentsAmount,
+      pendingPaymentsCount: pendingLearners.length,
+      availableVehicles: FLEET_SUMMARY.availableVehicles,
+      totalVehicles: FLEET_SUMMARY.totalVehicles,
+      recentEnquiries: enquiriesStore.slice(0, 5),
+      upcomingLessons: todaysLessons,
+    }
+  },
+
+  async getEnquiries(): Promise<Enquiry[]> {
+    if (!USE_MOCK_API) {
+      return apiClient.get<Enquiry[]>('/office/enquiries')
+    }
+    await delay()
+    return [...enquiriesStore]
+  },
+
+  async createEnquiry(values: EnquiryFormValues): Promise<Enquiry> {
+    if (!USE_MOCK_API) {
+      return apiClient.post<Enquiry>('/office/enquiries', values)
+    }
+    await delay()
+    const nextNumber = 1043 + enquiriesStore.length
+    const created: Enquiry = {
+      id: `ENQ-${nextNumber}`,
+      learnerName: values.learnerName,
+      phone: values.phone,
+      email: values.email,
+      preferredVehicle: values.preferredVehicle,
+      licenceStatus: values.licenceStatus,
+      preferredPickupLocation: values.preferredPickupLocation,
+      preferredPickupTime: values.preferredPickupTime,
+      courseInterest: values.courseInterest,
+      source: values.source,
+      status: values.status,
+      notes: values.notes || undefined,
+      createdAt: new Date().toISOString(),
+    }
+    enquiriesStore = [created, ...enquiriesStore]
+    return created
+  },
+
+  async updateEnquiryStatus(
+    enquiryId: string,
+    status: EnquiryStatus
+  ): Promise<Enquiry> {
+    if (!USE_MOCK_API) {
+      return apiClient.patch<Enquiry>(`/office/enquiries/${enquiryId}`, {
+        status,
+      })
+    }
+    await delay(80)
+    const idx = enquiriesStore.findIndex((e) => e.id === enquiryId)
+    if (idx === -1) {
+      throw new Error(`Enquiry ${enquiryId} not found`)
+    }
+    const updated: Enquiry = { ...enquiriesStore[idx], status }
+    enquiriesStore = enquiriesStore.map((e) =>
+      e.id === enquiryId ? updated : e
+    )
+    return updated
+  },
+
+  async getLearners(): Promise<Learner[]> {
+    if (!USE_MOCK_API) {
+      return apiClient.get<Learner[]>('/office/learners')
+    }
+    await delay()
+    return [...learnersStore]
+  },
+
+  async getLearnerById(
+    learnerId: string
+  ): Promise<{ learner: Learner; lessons: LearnerLesson[] }> {
+    if (!USE_MOCK_API) {
+      return apiClient.get<{ learner: Learner; lessons: LearnerLesson[] }>(
+        `/office/learners/${learnerId}`
+      )
+    }
+    await delay()
+    const learner = learnersStore.find((l) => l.id === learnerId)
+    if (!learner) {
+      throw new Error(`Learner ${learnerId} not found`)
+    }
+    const lessons = lessonsStore.filter((l) => l.learnerId === learnerId)
+    return { learner, lessons }
+  },
+
+  async createLearner(
+    values: LearnerFormValues,
+    sourceEnquiryId?: string
+  ): Promise<Learner> {
+    if (!USE_MOCK_API) {
+      return apiClient.post<Learner>('/office/learners', {
+        ...values,
+        source_enquiry_id: sourceEnquiryId,
+      })
+    }
+    await delay()
+    const nextNum = 2001 + learnersStore.length
+    const created: Learner = {
+      id: `LRN-${nextNum}`,
+      fullName: values.fullName,
+      phone: values.phone,
+      email: values.email,
+      dateOfBirth: values.dateOfBirth,
+      address: values.address,
+      emergencyContact: values.emergencyContact,
+      vehiclePreference: values.vehiclePreference,
+      licenceStatus: values.licenceStatus,
+      licenceNumber: values.licenceNumber || undefined,
+      licenceExpiry: values.licenceExpiry || undefined,
+      enrolledCourse: values.enrolledCourse,
+      totalLessons: values.totalLessons,
+      completedLessons: 0,
+      pendingAmount: values.pendingAmount,
+      status: values.status,
+      joinedAt: new Date().toISOString().slice(0, 10),
+      sourceEnquiryId,
+      skills: [
+        { skill: 'Steering & Control', score: 0 },
+        { skill: 'Mirror & Blind Spot', score: 0 },
+        { skill: 'Parking & Reversing', score: 0 },
+        { skill: 'Traffic & Signals', score: 0 },
+      ],
+    }
+
+    learnersStore = [created, ...learnersStore]
+
+    if (sourceEnquiryId) {
+      enquiriesStore = enquiriesStore.map((enq) =>
+        enq.id === sourceEnquiryId
+          ? {
+              ...enq,
+              status: 'converted',
+              convertedLearnerId: created.id,
+            }
+          : enq
+      )
+    }
+
+    return created
+  },
+}
+
