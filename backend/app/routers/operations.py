@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -368,3 +369,266 @@ async def upsert_lesson_note(
     return _serialize_note(dict(row))
 
     return _serialize_note(dict(row))
+
+
+# ---------------------------------------------------------------------------
+# Practice Tests & LL Test Readiness (80%+ threshold)
+# ---------------------------------------------------------------------------
+
+class PracticeTestSubmit(BaseModel):
+    learner_id: UUID
+    answers: dict[str, int]  # question_id -> selected_option_index
+
+
+@router.get("/practice-tests/questions")
+async def list_practice_questions(
+    category: str | None = Query(None),
+    limit: int = Query(40, ge=1, le=100),
+    include_answers: bool = Query(False),
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(get_current_user),
+):
+    sql = "SELECT id, question_text, options, correct_option_index, category, image_url FROM test_questions"
+    params: dict = {"limit": limit}
+    if category:
+        sql += " WHERE category = :category"
+        params["category"] = category
+    sql += " ORDER BY category ASC, id ASC LIMIT :limit"
+
+    rows = (await db.execute(text(sql), params)).mappings().all()
+    items = []
+    for r in rows:
+        item = {
+            "id": str(r["id"]),
+            "question_text": r["question_text"],
+            "options": r["options"],
+            "category": r["category"],
+            "image_url": r["image_url"],
+        }
+        if include_answers:
+            item["correct_option_index"] = r["correct_option_index"]
+        items.append(item)
+    return {"count": len(items), "items": items}
+
+
+@router.get("/practice-tests/attempts")
+async def list_practice_attempts(
+    learner_id: UUID | None = Query(None),
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(get_current_user),
+):
+    sql = """
+        SELECT ta.id, ta.learner_id, lr.full_name AS learner_name,
+               ta.score, ta.total_questions, ta.passed_readiness, ta.attempted_at
+        FROM test_attempts ta
+        JOIN learners lr ON lr.id = ta.learner_id
+    """
+    params: dict = {}
+    if learner_id:
+        sql += " WHERE ta.learner_id = :learner_id"
+        params["learner_id"] = str(learner_id)
+    sql += " ORDER BY ta.attempted_at DESC LIMIT 100"
+
+    rows = (await db.execute(text(sql), params)).mappings().all()
+    return {
+        "count": len(rows),
+        "items": [
+            {
+                "id": str(r["id"]),
+                "learner_id": str(r["learner_id"]),
+                "learner_name": r["learner_name"],
+                "score": r["score"],
+                "total_questions": r["total_questions"],
+                "score_percent": round(100.0 * r["score"] / r["total_questions"], 1),
+                "passed_readiness": bool(r["passed_readiness"]),
+                "attempted_at": r["attempted_at"].isoformat(),
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.post("/practice-tests/submit", status_code=201)
+async def submit_practice_test(
+    body: PracticeTestSubmit,
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(get_current_user),
+):
+    if not body.answers:
+        raise AppError("EMPTY_SUBMISSION", "Submit at least one answer", status_code=422)
+
+    q_rows = (
+        await db.execute(
+            text("SELECT id, correct_option_index FROM test_questions WHERE id = ANY(CAST(:ids AS uuid[]))"),
+            {"ids": list(body.answers.keys())},
+        )
+    ).mappings().all()
+    if not q_rows:
+        raise AppError("NOT_FOUND", "No matching questions found", status_code=404)
+
+    score = sum(
+        1 for q in q_rows if body.answers.get(str(q["id"])) == int(q["correct_option_index"])
+    )
+    total = len(q_rows)
+    pct = round(100.0 * score / total, 1)
+    passed_readiness = pct >= 80.0
+
+    try:
+        attempt = (
+            await db.execute(
+                text(
+                    """
+                    INSERT INTO test_attempts (learner_id, score, total_questions, passed_readiness)
+                    VALUES (:learner_id, :score, :total, :passed)
+                    RETURNING id, learner_id, score, total_questions, passed_readiness, attempted_at
+                    """
+                ),
+                {
+                    "learner_id": str(body.learner_id),
+                    "score": score,
+                    "total": total,
+                    "passed": passed_readiness,
+                },
+            )
+        ).mappings().one()
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise AppError("NOT_FOUND", "Learner not found", status_code=404)
+
+    return {
+        "id": str(attempt["id"]),
+        "learner_id": str(attempt["learner_id"]),
+        "score": attempt["score"],
+        "total_questions": attempt["total_questions"],
+        "score_percent": pct,
+        "passed_readiness": bool(attempt["passed_readiness"]),
+        "attempted_at": attempt["attempted_at"].isoformat(),
+    }
+
+
+@router.get("/practice-tests/readiness")
+async def list_ll_test_readiness(
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_role("owner", "office", "instructor")),
+):
+    rows = (
+        await db.execute(
+            text(
+                """
+                SELECT DISTINCT ON (lr.id)
+                    lr.id AS learner_id,
+                    lr.full_name,
+                    lr.phone,
+                    ta.score,
+                    ta.total_questions,
+                    ROUND(100.0 * ta.score / ta.total_questions, 1) AS best_percent,
+                    ta.passed_readiness,
+                    ta.attempted_at
+                FROM test_attempts ta
+                JOIN learners lr ON lr.id = ta.learner_id
+                WHERE ta.passed_readiness = true
+                ORDER BY lr.id, (100.0 * ta.score / ta.total_questions) DESC, ta.attempted_at DESC
+                """
+            )
+        )
+    ).mappings().all()
+
+    return {
+        "count": len(rows),
+        "ready_for_ll_test": [
+            {
+                "learner_id": str(r["learner_id"]),
+                "full_name": r["full_name"],
+                "phone": r["phone"],
+                "score": r["score"],
+                "total_questions": r["total_questions"],
+                "score_percent": float(r["best_percent"]),
+                "attempted_at": r["attempted_at"].isoformat(),
+            }
+            for r in rows
+        ],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Notifications Feed (read + mark read)
+# ---------------------------------------------------------------------------
+
+@router.get("/notifications")
+async def list_notifications(
+    unread_only: bool = Query(False),
+    limit: int = Query(50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    sql = """
+        SELECT id, user_id, type, message, channel, read_at, created_at
+        FROM notifications
+        WHERE user_id = :user_id
+    """
+    params: dict = {"user_id": str(current_user["id"]), "limit": limit}
+    if unread_only:
+        sql += " AND read_at IS NULL"
+    sql += " ORDER BY created_at DESC LIMIT :limit"
+
+    rows = (await db.execute(text(sql), params)).mappings().all()
+    unread_count = (
+        await db.execute(
+            text("SELECT COUNT(*) FROM notifications WHERE user_id = :user_id AND read_at IS NULL"),
+            {"user_id": str(current_user["id"])},
+        )
+    ).scalar_one()
+
+    return {
+        "count": len(rows),
+        "unread_count": int(unread_count),
+        "items": [
+            {
+                "id": str(r["id"]),
+                "user_id": str(r["user_id"]),
+                "type": r["type"],
+                "message": r["message"],
+                "channel": r["channel"],
+                "is_read": r["read_at"] is not None,
+                "read_at": r["read_at"].isoformat() if r["read_at"] else None,
+                "created_at": r["created_at"].isoformat(),
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.patch("/notifications/{notification_id}/read")
+async def mark_notification_read(
+    notification_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    row = (
+        await db.execute(
+            text(
+                """
+                UPDATE notifications
+                SET read_at = COALESCE(read_at, now())
+                WHERE id = :id AND user_id = :user_id
+                RETURNING id, user_id, type, message, channel, read_at, created_at
+                """
+            ),
+            {"id": str(notification_id), "user_id": str(current_user["id"])},
+        )
+    ).mappings().first()
+    if not row:
+        raise AppError("NOT_FOUND", "Notification not found", status_code=404)
+
+    await db.commit()
+    return {
+        "id": str(row["id"]),
+        "user_id": str(row["user_id"]),
+        "type": row["type"],
+        "message": row["message"],
+        "channel": row["channel"],
+        "is_read": True,
+        "read_at": row["read_at"].isoformat() if row["read_at"] else None,
+        "created_at": row["created_at"].isoformat(),
+    }

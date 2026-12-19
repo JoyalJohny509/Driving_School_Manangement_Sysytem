@@ -48,13 +48,13 @@ WITH checks (check_order, check_name, violation_count) AS (
 
     UNION ALL
 
-    -- Check 4: Invalid lesson durations (car != 45 min, scooter != 30 min)
+    -- Check 4: Invalid lesson durations (car != 45/60 min, scooter != 30 min)
     SELECT
         4,
         'invalid_durations',
         COUNT(*)::bigint
     FROM lessons
-    WHERE (vehicle_kind = 'car' AND (upper(slot) - lower(slot)) <> INTERVAL '45 minutes')
+    WHERE (vehicle_kind = 'car' AND (upper(slot) - lower(slot)) NOT IN (INTERVAL '45 minutes', INTERVAL '60 minutes'))
        OR (vehicle_kind = 'scooter' AND (upper(slot) - lower(slot)) <> INTERVAL '30 minutes')
 
     UNION ALL

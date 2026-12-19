@@ -2,6 +2,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +11,7 @@ from app.core.database import get_db
 from app.core.errors import AppError
 from app.core.security import get_current_user, require_role
 from app.schemas.billing import InvoiceCreate, PaymentCreate, PaymentStatusUpdate
+from app.services.pdf import render_invoice_pdf
 
 router = APIRouter(tags=["Billing & Invoices"])
 
@@ -239,3 +241,43 @@ async def create_invoice(
         raise AppError("DUPLICATE_INVOICE", "An invoice already exists for this payment", status_code=409)
 
     return _serialize_invoice(dict(row))
+
+
+@router.get("/invoices/{invoice_id}/pdf")
+async def download_invoice_pdf(
+    invoice_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(get_current_user),
+):
+    row = (
+        await db.execute(
+            text(
+                """
+                SELECT
+                    inv.invoice_number, inv.issued_at, inv.school_fee, inv.gst_amount,
+                    inv.rto_fee, inv.total_amount,
+                    p.mode AS payment_mode, p.category, p.reference_no, p.status,
+                    lr.full_name AS learner_name, lr.phone AS learner_phone,
+                    lr.address AS learner_address,
+                    c.name AS course_name
+                FROM invoices inv
+                JOIN payments p ON p.id = inv.payment_id
+                JOIN learners lr ON lr.id = inv.learner_id
+                LEFT JOIN enrollments e ON e.id = p.enrollment_id
+                LEFT JOIN courses c ON c.id = e.course_id
+                WHERE inv.id = :id
+                """
+            ),
+            {"id": str(invoice_id)},
+        )
+    ).mappings().first()
+    if not row:
+        raise AppError("NOT_FOUND", "Invoice not found", status_code=404)
+
+    pdf_bytes = render_invoice_pdf(dict(row))
+    filename = f"INV-{int(row['invoice_number']):05d}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )

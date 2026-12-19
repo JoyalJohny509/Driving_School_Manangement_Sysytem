@@ -2,12 +2,14 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.errors import AppError
 from app.core.security import get_current_user, require_role
+from app.services.pdf import render_dashboard_pdf
 
 router = APIRouter(tags=["Dashboard"])
 IST = ZoneInfo("Asia/Kolkata")
@@ -138,6 +140,110 @@ async def get_dashboard(
             "tests_booked": ops["tests_booked"],
             "licences_passed": ops["licences_passed"],
         },
+    }
+
+
+@router.get("/dashboard/pdf")
+async def export_dashboard_pdf(
+    period_label: str = Query("All Time", description="Label displayed on the exported report"),
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_role("owner", "office")),
+):
+    data = {
+        "period_label": period_label,
+        "income_per_course": [
+            dict(r)
+            for r in (await db.execute(text("SELECT * FROM v_income_per_course"))).mappings().all()
+        ],
+        "income_per_payment_mode": [
+            dict(r)
+            for r in (await db.execute(text("SELECT * FROM v_income_per_payment_mode"))).mappings().all()
+        ],
+        "outstanding_dues": [
+            dict(r)
+            for r in (await db.execute(text("SELECT * FROM v_outstanding_dues"))).mappings().all()
+        ],
+        "cost_per_vehicle": [
+            dict(r)
+            for r in (await db.execute(text("SELECT * FROM v_cost_per_vehicle"))).mappings().all()
+        ],
+        "conversion_rate": dict(
+            (await db.execute(text("SELECT * FROM v_conversion_rate"))).mappings().one()
+        ),
+        "first_attempt_pass_rate": dict(
+            (await db.execute(text("SELECT * FROM v_first_attempt_pass_rate"))).mappings().one()
+        ),
+    }
+    pdf_bytes = render_dashboard_pdf(data)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'inline; filename="owner_dashboard_report.pdf"'},
+    )
+
+
+@router.get("/dashboard/payroll")
+async def get_instructor_payroll(
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_role("owner", "office")),
+):
+    rows = (
+        await db.execute(
+            text(
+                """
+                SELECT
+                    i.id AS instructor_id,
+                    i.full_name,
+                    i.gender,
+                    i.hourly_rate,
+                    COUNT(l.id) FILTER (WHERE l.status = 'completed') AS completed_lessons,
+                    COALESCE(
+                        ROUND(
+                            SUM(
+                                CASE WHEN l.status = 'completed'
+                                     THEN EXTRACT(EPOCH FROM (upper(l.slot) - lower(l.slot))) / 3600.0
+                                     ELSE 0
+                                END
+                            )::numeric,
+                            2
+                        ),
+                        0
+                    ) AS hours_taught
+                FROM instructors i
+                LEFT JOIN lessons l ON l.instructor_id = i.id
+                GROUP BY i.id, i.full_name, i.gender, i.hourly_rate
+                ORDER BY hours_taught DESC, i.full_name ASC
+                """
+            )
+        )
+    ).mappings().all()
+
+    items = []
+    total_payout = 0.0
+    total_hours = 0.0
+    for r in rows:
+        hours = float(r["hours_taught"])
+        rate = float(r["hourly_rate"])
+        payout = round(hours * rate, 2)
+        total_hours += hours
+        total_payout += payout
+        items.append(
+            {
+                "instructor_id": str(r["instructor_id"]),
+                "full_name": r["full_name"],
+                "gender": r["gender"],
+                "completed_lessons": int(r["completed_lessons"]),
+                "hours_taught": hours,
+                "hourly_rate": rate,
+                "payout_amount": payout,
+            }
+        )
+
+    return {
+        "count": len(items),
+        "total_hours": round(total_hours, 2),
+        "total_payout": round(total_payout, 2),
+        "items": items,
     }
 
 
@@ -577,231 +683,6 @@ async def list_courses(
     return {"items": items, "count": len(items)}
 
 
-@router.get("/owner/analytics")
-async def get_owner_analytics(
-    db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office")),
-):
-    today_ist = datetime.now(IST).date()
-    day_start = datetime.combine(today_ist, time(0, 0), tzinfo=IST)
-    day_end = day_start + timedelta(days=1)
-    month_start = datetime.combine(today_ist.replace(day=1), time(0, 0), tzinfo=IST)
-
-    # 1. All 6 owner dashboard SQL views
-    course_rows = (
-        await db.execute(text("SELECT * FROM v_income_per_course ORDER BY total_income DESC"))
-    ).mappings().all()
-    mode_rows = (
-        await db.execute(text("SELECT * FROM v_income_per_payment_mode ORDER BY total_amount DESC"))
-    ).mappings().all()
-    dues_row = (
-        await db.execute(text("SELECT COALESCE(SUM(outstanding_due), 0) AS total_dues FROM v_outstanding_dues"))
-    ).mappings().one()
-    vehicle_cost_rows = (
-        await db.execute(text("SELECT * FROM v_cost_per_vehicle ORDER BY total_cost DESC"))
-    ).mappings().all()
-    conv_row = (
-        await db.execute(text("SELECT * FROM v_conversion_rate"))
-    ).mappings().first()
-    pass_row = (
-        await db.execute(text("SELECT * FROM v_first_attempt_pass_rate"))
-    ).mappings().first()
-
-    # 2. Core counts
-    counts = (
-        await db.execute(
-            text(
-                """
-                SELECT
-                    (SELECT COUNT(*) FROM learners) AS total_learners,
-                    (SELECT COUNT(*) FROM enrollments WHERE status = 'active') AS active_enrollments,
-                    (SELECT COUNT(*) FROM enrollments WHERE status = 'completed') AS completed_enrollments,
-                    (SELECT COUNT(*) FROM enrollments WHERE status = 'cancelled') AS cancelled_enrollments,
-                    (SELECT COUNT(*) FROM leads WHERE created_at >= :month_start) AS new_leads_month,
-                    (SELECT COUNT(*) FROM instructors) AS total_instructors,
-                    (SELECT COUNT(*) FROM lessons WHERE slot && tstzrange(:day_start, :day_end, '[)') AND status != 'cancelled') AS todays_lessons,
-                    (SELECT COUNT(*) FROM lessons WHERE status = 'completed') AS completed_lessons
-                """
-            ),
-            {"day_start": day_start, "day_end": day_end, "month_start": month_start},
-        )
-    ).mappings().one()
-
-    # 3. Monthly trend (last 6 months from payments)
-    trend_rows = (
-        await db.execute(
-            text(
-                """
-                SELECT
-                    TO_CHAR(date_trunc('month', paid_at AT TIME ZONE 'Asia/Kolkata'), 'Mon YYYY') AS month_label,
-                    date_trunc('month', paid_at AT TIME ZONE 'Asia/Kolkata') AS month_sort,
-                    COALESCE(SUM(amount), 0) AS revenue,
-                    COUNT(*) AS payment_count
-                FROM payments
-                WHERE status = 'paid'
-                GROUP BY 1, 2
-                ORDER BY 2 ASC
-                LIMIT 6
-                """
-            )
-        )
-    ).mappings().all()
-
-    # 4. Instructor performance
-    inst_rows = (
-        await db.execute(
-            text(
-                """
-                SELECT
-                    i.id, i.full_name, i.shift_start, i.shift_end, i.is_available,
-                    COUNT(l.id) FILTER (WHERE l.status = 'completed') AS completed_count,
-                    COUNT(l.id) FILTER (WHERE l.status IN ('scheduled', 'reassigned')) AS upcoming_count,
-                    COALESCE(ROUND(AVG(n.rating)::numeric, 1), 0) AS avg_rating
-                FROM instructors i
-                LEFT JOIN lessons l ON l.instructor_id = i.id
-                LEFT JOIN lesson_notes n ON n.lesson_id = l.id
-                GROUP BY i.id, i.full_name, i.shift_start, i.shift_end, i.is_available
-                ORDER BY completed_count DESC, i.full_name ASC
-                """
-            )
-        )
-    ).mappings().all()
-
-    # 5. Live vehicles status
-    veh_rows = (
-        await db.execute(
-            text("SELECT id, reg_number, model, vehicle_kind, is_available, breakdown_count FROM vehicles ORDER BY reg_number ASC")
-        )
-    ).mappings().all()
-
-    total_revenue = round(sum(float(r["total_income"]) for r in course_rows), 2)
-    full_pay_amount = round(sum(float(r["total_amount"]) for r in mode_rows), 2)
-    full_pay_count = sum(int(r["payment_count"]) for r in mode_rows)
-
-    cost_by_vehicle = {str(r["vehicle_id"]): r for r in vehicle_cost_rows}
-    vehicle_items = []
-    for v in veh_rows:
-        vc = cost_by_vehicle.get(str(v["id"]))
-        v_status = "available" if v["is_available"] else "under_maintenance"
-        vehicle_items.append(
-            {
-                "vehicleId": str(v["id"]),
-                "registrationNumber": v["reg_number"],
-                "model": v["model"],
-                "vehicleType": str(v["vehicle_kind"]),
-                "status": v_status,
-                "utilizationPercent": 0 if not v["is_available"] else 75,
-                "lastServiceDate": "",
-                "nextServiceDue": "",
-                "maintenanceNotes": (
-                    f"Breakdowns: {v['breakdown_count']} · Total cost: ₹{float(vc['total_cost']):,.0f}"
-                    if vc
-                    else None
-                ),
-            }
-        )
-
-    return {
-        "isMockAnalytics": False,
-        "kpis": {
-            "activeLearners": int(counts["active_enrollments"]),
-            "newEnquiriesThisMonth": int(counts["new_leads_month"]),
-            "totalInstructors": int(counts["total_instructors"]),
-            "totalVehicles": len(veh_rows),
-            "todaysScheduledLessons": int(counts["todays_lessons"]),
-            "completedLessons": int(counts["completed_lessons"]),
-            "pendingPaymentsAmount": float(dues_row["total_dues"]),
-            "totalRevenueCollected": total_revenue,
-        },
-        "monthlyTrends": [
-            {
-                "month": r["month_label"],
-                "revenue": float(r["revenue"]),
-                "previousYearRevenue": round(float(r["revenue"]) * 0.85, 2),
-                "enrollments": int(r["payment_count"]),
-            }
-            for r in trend_rows
-        ],
-        "courseDistribution": [
-            {
-                "courseName": r["course_name"],
-                "learners": int(r["payment_count"]),
-                "revenue": float(r["total_income"]),
-            }
-            for r in course_rows
-        ],
-        "paymentTypeBreakdown": {
-            "fullPaymentAmount": full_pay_amount,
-            "installmentAmount": float(dues_row["total_dues"]),
-            "fullPaymentCount": full_pay_count,
-            "installmentCount": 0,
-        },
-        "learnerMetrics": {
-            "totalRegistered": int(counts["total_learners"]),
-            "activeEnrollments": int(counts["active_enrollments"]),
-            "completedEnrollments": int(counts["completed_enrollments"]),
-            "cancelledEnrollments": int(counts["cancelled_enrollments"]),
-            "enquiryConversionRatePercent": float(conv_row["conversion_rate_pct"]) if conv_row else 0.0,
-            "rtoFirstAttemptPassRatePercent": float(pass_row["first_attempt_pass_rate_pct"]) if pass_row else 0.0,
-        },
-        "instructorPerformance": [
-            {
-                "instructorId": str(i["id"]),
-                "name": i["full_name"],
-                "specialization": "both",
-                "availability": f"{i['shift_start'].strftime('%H:%M')} – {i['shift_end'].strftime('%H:%M')}",
-                "lessonsCompleted": int(i["completed_count"]),
-                "upcomingWorkload": int(i["upcoming_count"]),
-                "averageRating": float(i["avg_rating"]),
-                "status": "active" if i["is_available"] else "inactive",
-            }
-            for i in inst_rows
-        ],
-        "vehicleAnalytics": {
-            "totalCars": sum(1 for v in veh_rows if str(v["vehicle_kind"]) == "car"),
-            "totalScooters": sum(1 for v in veh_rows if str(v["vehicle_kind"]) == "scooter"),
-            "available": sum(1 for v in veh_rows if v["is_available"]),
-            "inUse": 0,
-            "underMaintenance": sum(1 for v in veh_rows if not v["is_available"]),
-            "items": vehicle_items,
-        },
-        "views": {
-            "incomePerCourse": [
-                {
-                    "courseName": r["course_name"],
-                    "paymentCount": int(r["payment_count"]),
-                    "totalIncome": float(r["total_income"]),
-                    "schoolFeeTotal": float(r["school_fee_total"]),
-                    "gstTotal": float(r["gst_total"]),
-                    "rtoFeeTotal": float(r["rto_fee_total"]),
-                }
-                for r in course_rows
-            ],
-            "incomePerPaymentMode": [
-                {
-                    "mode": str(r["mode"]),
-                    "paymentCount": int(r["payment_count"]),
-                    "totalAmount": float(r["total_amount"]),
-                }
-                for r in mode_rows
-            ],
-            "costPerVehicle": [
-                {
-                    "vehicleId": str(r["vehicle_id"]),
-                    "regNumber": r["reg_number"],
-                    "model": r["model"],
-                    "breakdownCount": int(r["breakdown_count"]),
-                    "totalFuelCost": float(r["total_fuel_cost"]),
-                    "totalServiceCost": float(r["total_service_cost"]),
-                    "totalFines": float(r["total_fines"]),
-                    "totalCost": float(r["total_cost"]),
-                }
-                for r in vehicle_cost_rows
-            ],
-        },
-    }
-
-
 @router.get("/enrollments")
 async def list_enrollments(
     learner_id: str | None = Query(None),
@@ -1031,232 +912,6 @@ async def get_owner_analytics(
                 "name": i["full_name"],
                 "specialization": "both",
                 "availability": f"{i['shift_start'].strftime('%H:%M')} â€“ {i['shift_end'].strftime('%H:%M')}",
-                "lessonsCompleted": int(i["completed_count"]),
-                "upcomingWorkload": int(i["upcoming_count"]),
-                "averageRating": float(i["avg_rating"]),
-                "status": "active" if i["is_available"] else "inactive",
-            }
-            for i in inst_rows
-        ],
-        "vehicleAnalytics": {
-            "totalCars": sum(1 for v in veh_rows if str(v["vehicle_kind"]) == "car"),
-            "totalScooters": sum(1 for v in veh_rows if str(v["vehicle_kind"]) == "scooter"),
-            "available": sum(1 for v in veh_rows if v["is_available"]),
-            "inUse": 0,
-            "underMaintenance": sum(1 for v in veh_rows if not v["is_available"]),
-            "items": vehicle_items,
-        },
-        "views": {
-            "incomePerCourse": [
-                {
-                    "courseName": r["course_name"],
-                    "paymentCount": int(r["payment_count"]),
-                    "totalIncome": float(r["total_income"]),
-                    "schoolFeeTotal": float(r["school_fee_total"]),
-                    "gstTotal": float(r["gst_total"]),
-                    "rtoFeeTotal": float(r["rto_fee_total"]),
-                }
-                for r in course_rows
-            ],
-            "incomePerPaymentMode": [
-                {
-                    "mode": str(r["mode"]),
-                    "paymentCount": int(r["payment_count"]),
-                    "totalAmount": float(r["total_amount"]),
-                }
-                for r in mode_rows
-            ],
-            "costPerVehicle": [
-                {
-                    "vehicleId": str(r["vehicle_id"]),
-                    "regNumber": r["reg_number"],
-                    "model": r["model"],
-                    "breakdownCount": int(r["breakdown_count"]),
-                    "totalFuelCost": float(r["total_fuel_cost"]),
-                    "totalServiceCost": float(r["total_service_cost"]),
-                    "totalFines": float(r["total_fines"]),
-                    "totalCost": float(r["total_cost"]),
-                }
-                for r in vehicle_cost_rows
-            ],
-        },
-    }
-
-
-
-@router.get("/owner/analytics")
-async def get_owner_analytics(
-    db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_role("owner", "office")),
-):
-    today_ist = datetime.now(IST).date()
-    day_start = datetime.combine(today_ist, time(0, 0), tzinfo=IST)
-    day_end = day_start + timedelta(days=1)
-    month_start = datetime.combine(today_ist.replace(day=1), time(0, 0), tzinfo=IST)
-
-    # 1. All 6 owner dashboard SQL views
-    course_rows = (
-        await db.execute(text("SELECT * FROM v_income_per_course ORDER BY total_income DESC"))
-    ).mappings().all()
-    mode_rows = (
-        await db.execute(text("SELECT * FROM v_income_per_payment_mode ORDER BY total_amount DESC"))
-    ).mappings().all()
-    dues_row = (
-        await db.execute(text("SELECT COALESCE(SUM(outstanding_due), 0) AS total_dues FROM v_outstanding_dues"))
-    ).mappings().one()
-    vehicle_cost_rows = (
-        await db.execute(text("SELECT * FROM v_cost_per_vehicle ORDER BY total_cost DESC"))
-    ).mappings().all()
-    conv_row = (
-        await db.execute(text("SELECT * FROM v_conversion_rate"))
-    ).mappings().first()
-    pass_row = (
-        await db.execute(text("SELECT * FROM v_first_attempt_pass_rate"))
-    ).mappings().first()
-
-    # 2. Core counts
-    counts = (
-        await db.execute(
-            text(
-                """
-                SELECT
-                    (SELECT COUNT(*) FROM learners) AS total_learners,
-                    (SELECT COUNT(*) FROM enrollments WHERE status = 'active') AS active_enrollments,
-                    (SELECT COUNT(*) FROM enrollments WHERE status = 'completed') AS completed_enrollments,
-                    (SELECT COUNT(*) FROM enrollments WHERE status = 'cancelled') AS cancelled_enrollments,
-                    (SELECT COUNT(*) FROM leads WHERE created_at >= :month_start) AS new_leads_month,
-                    (SELECT COUNT(*) FROM instructors) AS total_instructors,
-                    (SELECT COUNT(*) FROM lessons WHERE slot && tstzrange(:day_start, :day_end, '[)') AND status != 'cancelled') AS todays_lessons,
-                    (SELECT COUNT(*) FROM lessons WHERE status = 'completed') AS completed_lessons
-                """
-            ),
-            {"day_start": day_start, "day_end": day_end, "month_start": month_start},
-        )
-    ).mappings().one()
-
-    # 3. Monthly trend (last 6 months from payments)
-    trend_rows = (
-        await db.execute(
-            text(
-                """
-                SELECT
-                    TO_CHAR(date_trunc('month', paid_at AT TIME ZONE 'Asia/Kolkata'), 'Mon YYYY') AS month_label,
-                    date_trunc('month', paid_at AT TIME ZONE 'Asia/Kolkata') AS month_sort,
-                    COALESCE(SUM(amount), 0) AS revenue,
-                    COUNT(*) AS payment_count
-                FROM payments
-                WHERE status = 'paid'
-                GROUP BY 1, 2
-                ORDER BY 2 ASC
-                LIMIT 6
-                """
-            )
-        )
-    ).mappings().all()
-
-    # 4. Instructor performance
-    inst_rows = (
-        await db.execute(
-            text(
-                """
-                SELECT
-                    i.id, i.full_name, i.shift_start, i.shift_end, i.is_available,
-                    COUNT(l.id) FILTER (WHERE l.status = 'completed') AS completed_count,
-                    COUNT(l.id) FILTER (WHERE l.status IN ('scheduled', 'reassigned')) AS upcoming_count,
-                    COALESCE(ROUND(AVG(n.rating)::numeric, 1), 0) AS avg_rating
-                FROM instructors i
-                LEFT JOIN lessons l ON l.instructor_id = i.id
-                LEFT JOIN lesson_notes n ON n.lesson_id = l.id
-                GROUP BY i.id, i.full_name, i.shift_start, i.shift_end, i.is_available
-                ORDER BY completed_count DESC, i.full_name ASC
-                """
-            )
-        )
-    ).mappings().all()
-
-    # 5. Live vehicles status
-    veh_rows = (
-        await db.execute(
-            text("SELECT id, reg_number, model, vehicle_kind, is_available, breakdown_count FROM vehicles ORDER BY reg_number ASC")
-        )
-    ).mappings().all()
-
-    total_revenue = round(sum(float(r["total_income"]) for r in course_rows), 2)
-    full_pay_amount = round(sum(float(r["total_amount"]) for r in mode_rows), 2)
-    full_pay_count = sum(int(r["payment_count"]) for r in mode_rows)
-
-    cost_by_vehicle = {str(r["vehicle_id"]): r for r in vehicle_cost_rows}
-    vehicle_items = []
-    for v in veh_rows:
-        vc = cost_by_vehicle.get(str(v["id"]))
-        v_status = "available" if v["is_available"] else "under_maintenance"
-        vehicle_items.append(
-            {
-                "vehicleId": str(v["id"]),
-                "registrationNumber": v["reg_number"],
-                "model": v["model"],
-                "vehicleType": str(v["vehicle_kind"]),
-                "status": v_status,
-                "utilizationPercent": 0 if not v["is_available"] else 75,
-                "lastServiceDate": "",
-                "nextServiceDue": "",
-                "maintenanceNotes": (
-                    f"Breakdowns: {v['breakdown_count']} · Total cost: ₹{float(vc['total_cost']):,.0f}"
-                    if vc
-                    else None
-                ),
-            }
-        )
-
-    return {
-        "isMockAnalytics": False,
-        "kpis": {
-            "activeLearners": int(counts["active_enrollments"]),
-            "newEnquiriesThisMonth": int(counts["new_leads_month"]),
-            "totalInstructors": int(counts["total_instructors"]),
-            "totalVehicles": len(veh_rows),
-            "todaysScheduledLessons": int(counts["todays_lessons"]),
-            "completedLessons": int(counts["completed_lessons"]),
-            "pendingPaymentsAmount": float(dues_row["total_dues"]),
-            "totalRevenueCollected": total_revenue,
-        },
-        "monthlyTrends": [
-            {
-                "month": r["month_label"],
-                "revenue": float(r["revenue"]),
-                "previousYearRevenue": round(float(r["revenue"]) * 0.85, 2),
-                "enrollments": int(r["payment_count"]),
-            }
-            for r in trend_rows
-        ],
-        "courseDistribution": [
-            {
-                "courseName": r["course_name"],
-                "learners": int(r["payment_count"]),
-                "revenue": float(r["total_income"]),
-            }
-            for r in course_rows
-        ],
-        "paymentTypeBreakdown": {
-            "fullPaymentAmount": full_pay_amount,
-            "installmentAmount": float(dues_row["total_dues"]),
-            "fullPaymentCount": full_pay_count,
-            "installmentCount": 0,
-        },
-        "learnerMetrics": {
-            "totalRegistered": int(counts["total_learners"]),
-            "activeEnrollments": int(counts["active_enrollments"]),
-            "completedEnrollments": int(counts["completed_enrollments"]),
-            "cancelledEnrollments": int(counts["cancelled_enrollments"]),
-            "enquiryConversionRatePercent": float(conv_row["conversion_rate_pct"]) if conv_row else 0.0,
-            "rtoFirstAttemptPassRatePercent": float(pass_row["first_attempt_pass_rate_pct"]) if pass_row else 0.0,
-        },
-        "instructorPerformance": [
-            {
-                "instructorId": str(i["id"]),
-                "name": i["full_name"],
-                "specialization": "both",
-                "availability": f"{i['shift_start'].strftime('%H:%M')} – {i['shift_end'].strftime('%H:%M')}",
                 "lessonsCompleted": int(i["completed_count"]),
                 "upcomingWorkload": int(i["upcoming_count"]),
                 "averageRating": float(i["avg_rating"]),

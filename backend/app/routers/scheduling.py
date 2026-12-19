@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -89,18 +89,30 @@ def _serialize_lesson(row: dict) -> dict:
 async def get_available_slots(
     slot_date: date = Query(..., alias="date", description="Date in YYYY-MM-DD (IST)"),
     vehicle_kind: Literal["car", "scooter"] = Query("car"),
+    duration_minutes: int | None = Query(None, description="Optional override (60 min for car refresher)"),
+    woman_instructor: bool = Query(False, description="Filter to female instructors only"),
+    home_pickup: bool = Query(False, description="Request home pickup availability"),
     instructor_id: UUID | None = Query(None),
     vehicle_id: UUID | None = Query(None),
     db: AsyncSession = Depends(get_db),
     _: dict = Depends(get_current_user),
 ):
-    duration = DURATION_MAP[vehicle_kind]
+    if duration_minutes is not None:
+        if vehicle_kind == "car" and duration_minutes not in (45, 60):
+            raise AppError("INVALID_SLOT_DURATION", "Car lessons must be 45 minutes (or 60 minutes for refresher)", status_code=422)
+        if vehicle_kind == "scooter" and duration_minutes != 30:
+            raise AppError("INVALID_SLOT_DURATION", "Scooter lessons must be 30 minutes", status_code=422)
+        duration = timedelta(minutes=duration_minutes)
+    else:
+        duration = DURATION_MAP[vehicle_kind]
     day_start = datetime.combine(slot_date, time(6, 0), tzinfo=IST)
     day_end = datetime.combine(slot_date, time(20, 0), tzinfo=IST)
 
     # Fetch available instructors
-    inst_sql = "SELECT id, full_name, shift_start, shift_end FROM instructors WHERE is_available = true"
+    inst_sql = "SELECT id, full_name, gender, shift_start, shift_end FROM instructors WHERE is_available = true"
     inst_params: dict = {}
+    if woman_instructor:
+        inst_sql += " AND LOWER(COALESCE(gender, '')) = 'female'"
     if instructor_id:
         inst_sql += " AND id = :instructor_id"
         inst_params["instructor_id"] = str(instructor_id)
@@ -179,6 +191,8 @@ async def get_available_slots(
     return {
         "date": slot_date.isoformat(),
         "vehicle_kind": vehicle_kind,
+        "woman_instructor": woman_instructor,
+        "home_pickup": home_pickup,
         "duration_minutes": int(duration.total_seconds() // 60),
         "total_open_slots": len(slots),
         "slots": slots,
@@ -267,7 +281,14 @@ async def book_lesson(
     _: dict = Depends(require_role("owner", "office")),
 ):
     start_ist = _normalize_ist(body.start_time)
-    end_ist = start_ist + DURATION_MAP[body.vehicle_kind]
+    if body.duration_minutes is not None:
+        if body.vehicle_kind == "car" and body.duration_minutes not in (45, 60):
+            raise AppError("INVALID_SLOT_DURATION", "Car lessons must be 45 minutes (or 60 minutes for refresher)", status_code=422)
+        if body.vehicle_kind == "scooter" and body.duration_minutes != 30:
+            raise AppError("INVALID_SLOT_DURATION", "Scooter lessons must be 30 minutes", status_code=422)
+        end_ist = start_ist + timedelta(minutes=body.duration_minutes)
+    else:
+        end_ist = start_ist + DURATION_MAP[body.vehicle_kind]
     _validate_ist_window(start_ist, end_ist)
 
     # Verify instructor exists, is available, and slot is inside their shift
@@ -317,7 +338,19 @@ async def book_lesson(
         if enr["lessons_remaining"] <= 0:
             raise AppError("NO_LESSONS_REMAINING", "Enrollment has 0 lessons remaining", status_code=400)
 
+    # Acquire deterministic sorted advisory locks before INSERT so concurrent requests
+    # on the same instructor/vehicle never deadlock across the two GiST exclusion indexes.
+    lock_keys = sorted([
+        f"instructor:{body.instructor_id}",
+        f"vehicle:{body.vehicle_id}",
+    ])
+
     try:
+        for lock_key in lock_keys:
+            await db.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+                {"key": lock_key},
+            )
         row = (
             await db.execute(
                 text(
@@ -349,12 +382,59 @@ async def book_lesson(
                 },
             )
         ).mappings().one()
+        extra_charge = None
+        if body.is_extra_lesson:
+            fee = 450.0
+            if body.enrollment_id:
+                course_fee = (
+                    await db.execute(
+                        text(
+                            """
+                            SELECT c.extra_lesson_fee
+                            FROM enrollments e
+                            JOIN courses c ON c.id = e.course_id
+                            WHERE e.id = :id
+                            """
+                        ),
+                        {"id": str(body.enrollment_id)},
+                    )
+                ).scalar_one_or_none()
+                if course_fee is not None:
+                    fee = float(course_fee)
+            await db.execute(
+                text(
+                    """
+                    INSERT INTO payments (enrollment_id, learner_id, amount, category, mode, reference_no, status)
+                    VALUES (:enrollment_id, :learner_id, :amount, 'extra_lesson', 'upi', :ref, 'pending')
+                    """
+                ),
+                {
+                    "enrollment_id": str(body.enrollment_id) if body.enrollment_id else None,
+                    "learner_id": str(body.learner_id),
+                    "amount": fee,
+                    "ref": f"EXTRA-{str(row['id'])[:8].upper()}",
+                },
+            )
+            extra_charge = fee
+
         await db.commit()
     except IntegrityError as err:
         await db.rollback()
         _handle_slot_integrity_error(err)
+    except OperationalError as err:
+        await db.rollback()
+        if "deadlock" in str(err.orig).lower():
+            raise AppError(
+                "SLOT_TAKEN",
+                "Instructor or vehicle is already booked for this time slot",
+                status_code=409,
+            )
+        raise
 
-    return _serialize_lesson(dict(row))
+    result = _serialize_lesson(dict(row))
+    if extra_charge is not None:
+        result["extra_lesson_charge"] = extra_charge
+    return result
 
 
 @router.patch("/lessons/{lesson_id}/status")
@@ -364,6 +444,23 @@ async def update_lesson_status(
     db: AsyncSession = Depends(get_db),
     _: dict = Depends(require_role("owner", "office", "instructor")),
 ):
+    existing = (
+        await db.execute(
+            text("SELECT id, lower(slot) AS start_time, status FROM lessons WHERE id = :id"),
+            {"id": str(lesson_id)},
+        )
+    ).mappings().first()
+    if not existing:
+        raise AppError("NOT_FOUND", "Lesson not found", status_code=404)
+
+    target_status = body.status
+    late_cancel_applied = False
+    if target_status == "cancelled":
+        start_ist = existing["start_time"].astimezone(IST)
+        if start_ist - datetime.now(IST) < timedelta(hours=3):
+            target_status = "late_cancelled"
+            late_cancel_applied = True
+
     try:
         row = (
             await db.execute(
@@ -378,17 +475,17 @@ async def update_lesson_status(
                         status, home_pickup, is_extra_lesson, created_at
                     """
                 ),
-                {"id": str(lesson_id), "status": body.status},
+                {"id": str(lesson_id), "status": target_status},
             )
         ).mappings().first()
-        if not row:
-            raise AppError("NOT_FOUND", "Lesson not found", status_code=404)
         await db.commit()
     except IntegrityError as err:
         await db.rollback()
         _handle_slot_integrity_error(err)
 
-    return _serialize_lesson(dict(row))
+    result = _serialize_lesson(dict(row))
+    result["late_cancel_applied"] = late_cancel_applied
+    return result
 
 
 @router.post("/lessons/{lesson_id}/reassign")

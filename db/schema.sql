@@ -194,7 +194,7 @@ CREATE TABLE lessons (
         AND (upper(slot) AT TIME ZONE 'Asia/Kolkata')::time <= TIME '20:00:00'
     ),
     CONSTRAINT lessons_slot_duration CHECK (
-        (vehicle_kind = 'car' AND (upper(slot) - lower(slot)) = INTERVAL '45 minutes')
+        (vehicle_kind = 'car' AND (upper(slot) - lower(slot)) IN (INTERVAL '45 minutes', INTERVAL '60 minutes'))
         OR (vehicle_kind = 'scooter' AND (upper(slot) - lower(slot)) = INTERVAL '30 minutes')
     ),
     CONSTRAINT no_instructor_overlap EXCLUDE USING gist (
