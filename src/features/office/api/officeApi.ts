@@ -154,6 +154,26 @@ export const officeApi = {
     return { learner, lessons }
   },
 
+  updateLearnerProfile(
+    learnerId: string,
+    patch: {
+      phone: string
+      email: string
+      address: string
+      emergencyContact: string
+    }
+  ): Learner {
+    const existing = learnersStore.find((l) => l.id === learnerId)
+    if (!existing) {
+      throw new Error(`Learner ${learnerId} not found`)
+    }
+    const updated: Learner = { ...existing, ...patch }
+    learnersStore = learnersStore.map((l) =>
+      l.id === learnerId ? updated : l
+    )
+    return updated
+  },
+
   async createLearner(
     values: LearnerFormValues,
     sourceEnquiryId?: string

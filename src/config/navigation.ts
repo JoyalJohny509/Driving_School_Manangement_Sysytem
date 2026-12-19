@@ -127,6 +127,12 @@ export const ROLE_NAVIGATION: Record<UserRole, NavItem[]> = {
       icon: BookOpen,
       description: 'Mock theory tests and score history',
     },
+    {
+      title: 'My Profile',
+      path: '/learner/profile',
+      icon: UserCheck,
+      description: 'Personal details, documents & payment balance',
+    },
   ],
   parent: [
     {
