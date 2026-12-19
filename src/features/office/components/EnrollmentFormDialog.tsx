@@ -1,0 +1,347 @@
+import { useEffect, useState } from 'react'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useForm } from 'react-hook-form'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select } from '@/components/ui/select'
+import { Separator } from '@/components/ui/separator'
+import {
+  ENROLLMENT_COURSES,
+  enrollmentFormSchema,
+  REGISTRATION_FEE,
+  type EnrollmentFormValues,
+} from '../enrollmentSchemas'
+import type { EnrollmentDocument } from '../enrollmentTypes'
+import { useCreateEnrollment, useLearners } from '../hooks/useOfficeQueries'
+import { DocumentUploadSection } from './DocumentUploadSection'
+import { SignaturePadSection } from './SignaturePadSection'
+
+interface EnrollmentFormDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+
+export function EnrollmentFormDialog({
+  open,
+  onOpenChange,
+}: EnrollmentFormDialogProps) {
+  const { data: learners = [] } = useLearners()
+  const createEnrollment = useCreateEnrollment()
+  const [documents, setDocuments] = useState<EnrollmentDocument[]>([])
+
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm<EnrollmentFormValues>({
+    resolver: zodResolver(enrollmentFormSchema),
+    defaultValues: {
+      learnerId: '',
+      courseId: ENROLLMENT_COURSES[0].id,
+      pickupLocation: '',
+      preferredTime: '08:00 AM',
+      discount: 0,
+      paidAmount: 0,
+      paymentMode: 'upi',
+      status: 'active',
+      signatureDataUrl: null,
+    },
+  })
+
+  const selectedLearnerId = watch('learnerId')
+  const selectedCourseId = watch('courseId')
+  const discount = Number(watch('discount') || 0)
+  const paidAmount = Number(watch('paidAmount') || 0)
+  const signatureDataUrl = watch('signatureDataUrl')
+
+  const selectedCourse =
+    ENROLLMENT_COURSES.find((c) => c.id === selectedCourseId) ??
+    ENROLLMENT_COURSES[0]
+
+  const totalFee = Math.max(
+    0,
+    selectedCourse.price + REGISTRATION_FEE - discount
+  )
+  const balance = Math.max(0, totalFee - paidAmount)
+
+  useEffect(() => {
+    if (!selectedLearnerId) return
+    const learner = learners.find((l) => l.id === selectedLearnerId)
+    if (learner) {
+      setValue('pickupLocation', learner.address, { shouldValidate: true })
+    }
+  }, [selectedLearnerId, learners, setValue])
+
+  const handleClose = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      reset()
+      setDocuments([])
+    }
+    onOpenChange(nextOpen)
+  }
+
+  const onSubmit = async (values: EnrollmentFormValues) => {
+    await createEnrollment.mutateAsync({ values, documents })
+    handleClose(false)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleClose}>
+      <DialogContent className="sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>New Course Enrollment</DialogTitle>
+          <DialogDescription>
+            Select an existing learner, assign a course, upload documents, and
+            capture their digital signature.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+          {/* Learner & Course Selection */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="enr-learner">Existing Learner *</Label>
+              <Select
+                id="enr-learner"
+                aria-invalid={Boolean(errors.learnerId)}
+                {...register('learnerId')}
+              >
+                <option value="">-- Select a learner --</option>
+                {learners.map((learner) => (
+                  <option key={learner.id} value={learner.id}>
+                    {learner.fullName} ({learner.id})
+                  </option>
+                ))}
+              </Select>
+              {errors.learnerId && (
+                <p className="text-xs text-destructive">
+                  {errors.learnerId.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="enr-course">Course *</Label>
+              <Select
+                id="enr-course"
+                aria-invalid={Boolean(errors.courseId)}
+                {...register('courseId')}
+              >
+                {ENROLLMENT_COURSES.map((course) => (
+                  <option key={course.id} value={course.id}>
+                    {course.name} — ₹{course.price.toLocaleString('en-IN')}
+                  </option>
+                ))}
+              </Select>
+              {errors.courseId && (
+                <p className="text-xs text-destructive">
+                  {errors.courseId.message}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Course Highlights */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-4 py-2.5 text-xs">
+            <div>
+              <span className="font-semibold">{selectedCourse.name}</span>
+              <span className="mx-2 text-muted-foreground">·</span>
+              <span className="text-muted-foreground">
+                {selectedCourse.description}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="capitalize">
+                {selectedCourse.vehicleType}
+              </Badge>
+              <Badge variant="secondary">
+                {selectedCourse.includedLessons} Lessons Included
+              </Badge>
+              <Badge variant="default">
+                ₹{selectedCourse.price.toLocaleString('en-IN')}
+              </Badge>
+            </div>
+          </div>
+
+          {/* Pickup & Schedule */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="enr-pickup">Pickup Location *</Label>
+              <Input
+                id="enr-pickup"
+                placeholder="Indiranagar 12th Main, Bengaluru"
+                aria-invalid={Boolean(errors.pickupLocation)}
+                {...register('pickupLocation')}
+              />
+              {errors.pickupLocation && (
+                <p className="text-xs text-destructive">
+                  {errors.pickupLocation.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="enr-time">Preferred Time *</Label>
+              <Input
+                id="enr-time"
+                placeholder="08:00 AM"
+                aria-invalid={Boolean(errors.preferredTime)}
+                {...register('preferredTime')}
+              />
+              {errors.preferredTime && (
+                <p className="text-xs text-destructive">
+                  {errors.preferredTime.message}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Fee Breakdown & Payment */}
+          <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
+            <div className="space-y-2 text-sm">
+              <h4 className="font-semibold">Fee Breakdown</h4>
+              <div className="flex justify-between text-muted-foreground">
+                <span>Course Fee</span>
+                <span>₹{selectedCourse.price.toLocaleString('en-IN')}</span>
+              </div>
+              <div className="flex justify-between text-muted-foreground">
+                <span>Registration &amp; Materials</span>
+                <span>₹{REGISTRATION_FEE.toLocaleString('en-IN')}</span>
+              </div>
+              <div className="flex justify-between text-muted-foreground">
+                <span>Discount</span>
+                <span>- ₹{discount.toLocaleString('en-IN')}</span>
+              </div>
+              <Separator />
+              <div className="flex justify-between font-semibold">
+                <span>Total Fee</span>
+                <span>₹{totalFee.toLocaleString('en-IN')}</span>
+              </div>
+              <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+                <span>Paid Now</span>
+                <span>₹{paidAmount.toLocaleString('en-IN')}</span>
+              </div>
+              <div className="flex justify-between font-semibold text-amber-700 dark:text-amber-400">
+                <span>Remaining Balance</span>
+                <span>₹{balance.toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="enr-discount">Discount (₹)</Label>
+                <Input
+                  id="enr-discount"
+                  type="number"
+                  aria-invalid={Boolean(errors.discount)}
+                  {...register('discount', { valueAsNumber: true })}
+                />
+                {errors.discount && (
+                  <p className="text-xs text-destructive">
+                    {errors.discount.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="enr-paid">Partial / Full Paid (₹)</Label>
+                  <Input
+                    id="enr-paid"
+                    type="number"
+                    aria-invalid={Boolean(errors.paidAmount)}
+                    {...register('paidAmount', { valueAsNumber: true })}
+                  />
+                  {errors.paidAmount && (
+                    <p className="text-xs text-destructive">
+                      {errors.paidAmount.message}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="enr-mode">Payment Mode</Label>
+                  <Select id="enr-mode" {...register('paymentMode')}>
+                    <option value="upi">UPI</option>
+                    <option value="cash">Cash</option>
+                    <option value="card">Card</option>
+                    <option value="bank_transfer">Bank Transfer</option>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="enr-status">Enrollment Status</Label>
+                <Select id="enr-status" {...register('status')}>
+                  <option value="draft">Draft</option>
+                  <option value="pending_documents">Pending Documents</option>
+                  <option value="pending_payment">Pending Payment</option>
+                  <option value="active">Active</option>
+                  <option value="completed">Completed</option>
+                  <option value="cancelled">Cancelled</option>
+                </Select>
+              </div>
+            </div>
+          </div>
+
+          <Separator />
+
+          {/* Documents */}
+          <DocumentUploadSection
+            documents={documents}
+            onChange={setDocuments}
+          />
+
+          <Separator />
+
+          {/* Digital Signature */}
+          <SignaturePadSection
+            value={signatureDataUrl}
+            onChange={(val) =>
+              setValue('signatureDataUrl', val, { shouldValidate: true })
+            }
+            error={errors.signatureDataUrl?.message}
+          />
+
+          {createEnrollment.isError && (
+            <p className="text-xs text-destructive">
+              Failed to save enrollment. Please try again.
+            </p>
+          )}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => handleClose(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={isSubmitting || createEnrollment.isPending}
+            >
+              {createEnrollment.isPending
+                ? 'Saving Enrollment...'
+                : 'Submit Enrollment'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
