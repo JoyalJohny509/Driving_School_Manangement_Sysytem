@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { WorkflowStepper } from '@/components/shared/WorkflowStepper'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -52,7 +52,7 @@ export function EnrollmentFormDialog({
   const {
     register,
     handleSubmit,
-    watch,
+    control,
     setValue,
     reset,
     formState: { errors, isSubmitting },
@@ -71,11 +71,11 @@ export function EnrollmentFormDialog({
     },
   })
 
-  const selectedLearnerId = watch('learnerId')
-  const selectedCourseId = watch('courseId')
-  const discount = Number(watch('discount') || 0)
-  const paidAmount = Number(watch('paidAmount') || 0)
-  const signatureDataUrl = watch('signatureDataUrl')
+  const selectedLearnerId = useWatch({ control, name: 'learnerId' })
+  const selectedCourseId = useWatch({ control, name: 'courseId' })
+  const discount = Number(useWatch({ control, name: 'discount' }) || 0)
+  const paidAmount = Number(useWatch({ control, name: 'paidAmount' }) || 0)
+  const signatureDataUrl = useWatch({ control, name: 'signatureDataUrl' })
 
   const selectedCourse =
     ENROLLMENT_COURSES.find((c) => c.id === selectedCourseId) ??

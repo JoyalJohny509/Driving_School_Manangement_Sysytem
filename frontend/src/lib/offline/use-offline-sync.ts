@@ -74,7 +74,16 @@ export function useOfflineSync(): OfflineSyncState {
   }, [])
 
   useEffect(() => {
-    void refreshPendingCount()
+    let cancelled = false
+    void getPendingNotes()
+      .then((pending) => {
+        if (!cancelled) {
+          setPendingCount(pending.length)
+        }
+      })
+      .catch(() => {
+        // IndexedDB may be unavailable in restricted contexts
+      })
 
     const handleOnline = () => {
       setIsOnline(true)
@@ -88,10 +97,11 @@ export function useOfflineSync(): OfflineSyncState {
     window.addEventListener('offline', handleOffline)
 
     return () => {
+      cancelled = true
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
     }
-  }, [refreshPendingCount, syncNow])
+  }, [syncNow])
 
   return {
     isOnline,

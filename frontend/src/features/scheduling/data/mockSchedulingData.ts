@@ -1,4 +1,9 @@
-import type { FleetVehicle, Instructor, ScheduledLesson } from '../types'
+import type {
+  FleetVehicle,
+  Instructor,
+  ScheduledLesson,
+  TrafficFine,
+} from '../types'
 
 function isoDateOffset(days: number): string {
   const d = new Date()
@@ -14,79 +19,122 @@ export const INITIAL_INSTRUCTORS: Instructor[] = [
   {
     id: 'INS-01',
     name: 'Vikram Singh',
+    gender: 'male',
     phone: '+91 98450 31001',
     email: 'vikram.instructor@firstgear.local',
     specialization: 'car',
     assignedVehicleId: 'VEH-CAR-01',
+    shift: 'morning',
     availableFrom: '06:00',
     availableTo: '15:00',
     workingDays: [1, 2, 3, 4, 5, 6],
+    hourlyRate: 350,
+    isAbsent: false,
     status: 'active',
   },
   {
     id: 'INS-02',
     name: 'Suresh Babu',
+    gender: 'male',
     phone: '+91 98450 31002',
     email: 'suresh.b@firstgear.local',
     specialization: 'both',
     assignedVehicleId: 'VEH-2W-01',
+    shift: 'full_day',
     availableFrom: '07:00',
-    availableTo: '18:00',
+    availableTo: '19:00',
     workingDays: [1, 2, 3, 4, 5, 6],
+    hourlyRate: 320,
+    isAbsent: false,
     status: 'active',
   },
   {
     id: 'INS-03',
     name: 'Anjali Menon',
+    gender: 'female',
     phone: '+91 98450 31003',
     email: 'anjali.m@firstgear.local',
     specialization: 'car',
     assignedVehicleId: 'VEH-CAR-02',
-    availableFrom: '08:00',
-    availableTo: '19:00',
+    shift: 'evening',
+    availableFrom: '11:00',
+    availableTo: '20:00',
     workingDays: [1, 2, 3, 4, 5, 6],
+    hourlyRate: 360,
+    isAbsent: false,
     status: 'active',
   },
   {
     id: 'INS-04',
     name: 'Deepak Verma',
+    gender: 'male',
     phone: '+91 98450 31004',
     email: 'deepak.v@firstgear.local',
     specialization: 'car',
     assignedVehicleId: 'VEH-CAR-03',
-    availableFrom: '06:30',
-    availableTo: '16:30',
+    shift: 'morning',
+    availableFrom: '06:00',
+    availableTo: '14:30',
     workingDays: [1, 2, 3, 4, 5, 6],
+    hourlyRate: 330,
+    isAbsent: false,
     status: 'active',
   },
   {
     id: 'INS-05',
     name: 'Kavita Rao',
+    gender: 'female',
     phone: '+91 98450 31005',
     email: 'kavita.r@firstgear.local',
     specialization: 'scooter',
     assignedVehicleId: 'VEH-2W-02',
-    availableFrom: '09:00',
-    availableTo: '18:00',
+    shift: 'morning',
+    availableFrom: '07:00',
+    availableTo: '16:00',
     workingDays: [1, 2, 3, 4, 5, 6],
+    hourlyRate: 340,
+    isAbsent: false,
     status: 'active',
   },
   {
     id: 'INS-06',
     name: 'Manoj Kumar',
+    gender: 'male',
     phone: '+91 98450 31006',
     email: 'manoj.k@firstgear.local',
     specialization: 'car',
     assignedVehicleId: null,
+    shift: 'morning',
     availableFrom: '07:00',
     availableTo: '14:00',
     workingDays: [1, 2, 3, 4, 5],
+    hourlyRate: 300,
+    isAbsent: false,
     status: 'inactive',
   },
 ]
 
 // 12 Cars + 6 Scooters = 18 Fleet Vehicles
-export const INITIAL_FLEET_VEHICLES: FleetVehicle[] = [
+const rawVehicles: Array<
+  Omit<
+    FleetVehicle,
+    | 'insuranceExpiry'
+    | 'permitExpiry'
+    | 'fuelExpenses'
+    | 'repairExpenses'
+    | 'breakdownCount'
+  > &
+    Partial<
+      Pick<
+        FleetVehicle,
+        | 'insuranceExpiry'
+        | 'permitExpiry'
+        | 'fuelExpenses'
+        | 'repairExpenses'
+        | 'breakdownCount'
+      >
+    >
+> = [
   {
     id: 'VEH-CAR-01',
     registrationNumber: 'KA-03-DS-4410',
@@ -291,6 +339,15 @@ export const INITIAL_FLEET_VEHICLES: FleetVehicle[] = [
   },
 ]
 
+export const INITIAL_FLEET_VEHICLES: FleetVehicle[] = rawVehicles.map((v) => ({
+  ...v,
+  insuranceExpiry: v.insuranceExpiry ?? '2027-06-15',
+  permitExpiry: v.permitExpiry ?? '2027-09-30',
+  fuelExpenses: v.fuelExpenses ?? (v.vehicleType === 'car' ? 5400 : 1600),
+  repairExpenses: v.repairExpenses ?? (v.vehicleType === 'car' ? 1200 : 500),
+  breakdownCount: v.breakdownCount ?? 0,
+}))
+
 export const INITIAL_SCHEDULED_LESSONS: ScheduledLesson[] = [
   // Vikram Singh (INS-01) — 4 lessons today
   {
@@ -336,10 +393,10 @@ export const INITIAL_SCHEDULED_LESSONS: ScheduledLesson[] = [
     learnerId: 'LRN-2002',
     learnerName: 'Neha Verma',
     learnerPhone: '+91 98451 66789',
-    instructorId: 'INS-01',
-    instructorName: 'Vikram Singh',
-    vehicleId: 'VEH-CAR-01',
-    vehicleRegistration: 'KA-03-DS-4410',
+    instructorId: 'INS-03',
+    instructorName: 'Anjali Menon',
+    vehicleId: 'VEH-CAR-02',
+    vehicleRegistration: 'KA-03-DS-4411',
     courseId: 'CRS-CAR-10',
     courseName: 'Car + Licence (20 × 45m + RTO)',
     lessonType: 'car',
@@ -473,10 +530,10 @@ export const INITIAL_SCHEDULED_LESSONS: ScheduledLesson[] = [
     learnerId: 'LRN-2004',
     learnerName: 'Meenakshi Iyer',
     learnerPhone: '+91 99802 55321',
-    instructorId: 'INS-02',
-    instructorName: 'Suresh Babu',
-    vehicleId: 'VEH-2W-01',
-    vehicleRegistration: 'KA-05-DS-1108',
+    instructorId: 'INS-05',
+    instructorName: 'Kavita Rao',
+    vehicleId: 'VEH-2W-02',
+    vehicleRegistration: 'KA-03-DS-1109',
     courseId: 'CRS-2W-8',
     courseName: 'Two-Wheeler (10 × 30m)',
     lessonType: 'scooter',
@@ -543,5 +600,30 @@ export const INITIAL_SCHEDULED_LESSONS: ScheduledLesson[] = [
     durationMinutes: 45,
     pickupLocation: '214, Sector 2, HSR Layout, Bengaluru',
     status: 'scheduled',
+  },
+]
+
+export const INITIAL_TRAFFIC_FINES: TrafficFine[] = [
+  {
+    id: 'FINE-201',
+    vehicleId: 'VEH-CAR-01',
+    vehicleRegistration: 'KA-03-DS-4410',
+    instructorId: 'INS-01',
+    instructorName: 'Vikram Singh',
+    fineDate: '2026-12-12',
+    amount: 500,
+    reason: 'Stop line violation during peak traffic practice',
+    status: 'unpaid',
+  },
+  {
+    id: 'FINE-202',
+    vehicleId: 'VEH-2W-01',
+    vehicleRegistration: 'KA-05-DS-1108',
+    instructorId: 'INS-02',
+    instructorName: 'Suresh Babu',
+    fineDate: '2026-12-03',
+    amount: 1000,
+    reason: 'No-parking zone halt near Indiranagar Metro',
+    status: 'paid',
   },
 ]

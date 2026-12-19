@@ -186,8 +186,8 @@ export function VehiclesPage() {
           Vehicle &amp; Fleet Management
         </h2>
         <p className="text-sm text-muted-foreground">
-          Manage 12 training cars and 6 scooters, instructor assignments, and
-          maintenance schedules.
+          Manage 12 training cars and 6 scooters, insurance/permit expiries,
+          fuel &amp; repair costs, and breakdown replacements.
         </p>
       </div>
 
@@ -430,10 +430,11 @@ export function VehiclesPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Vehicle &amp; Reg No.</TableHead>
-                <TableHead>Type &amp; Transmission</TableHead>
+                <TableHead>Docs &amp; Expiries</TableHead>
+                <TableHead>Fuel &amp; Repair</TableHead>
                 <TableHead>Assigned Instructor</TableHead>
-                <TableHead>Maintenance Info</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead className="text-right">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -456,65 +457,42 @@ export function VehiclesPage() {
                         {veh.model}
                       </p>
                     </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex flex-wrap gap-1.5">
-                      <Badge variant="outline" className="capitalize">
-                        {veh.vehicleType}
-                      </Badge>
-                      <Badge variant="secondary" className="capitalize">
-                        {veh.transmission}
-                      </Badge>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <Select
-                      value={veh.assignedInstructorId ?? ''}
-                      aria-label={`Assign instructor for ${veh.registrationNumber}`}
-                      className="h-8 w-44 text-xs"
-                      onChange={(e) =>
-                        updateVehicle.mutate({
-                          vehicleId: veh.id,
-                          patch: {
-                            assignedInstructorId: e.target.value || null,
-                          },
-                        })
-                      }
-                    >
-                      <option value="">Unassigned</option>
-                      {instructors
-                        .filter((i) => i.status === 'active')
-                        .map((inst) => (
-                          <option key={inst.id} value={inst.id}>
-                            {inst.name}
-                          </option>
-                        ))}
-                    </Select>
-                  </TableCell>
-                  <TableCell className="text-xs">
-                    <p>Next due: {veh.nextServiceDue}</p>
-                    <p className="text-muted-foreground">
-                      {veh.maintenanceNotes ?? `Last: ${veh.lastServiceDate}`}
-                    </p>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <Badge
-                        variant={
-                          veh.status === 'available'
-                            ? 'success'
-                            : veh.status === 'in_use'
-                              ? 'default'
-                              : 'warning'
+                    </TableCell>
+                    <TableCell className="text-xs">
+                      <p>Fuel: ₹{veh.fuelExpenses.toLocaleString('en-IN')}</p>
+                      <p className="text-muted-foreground">
+                        Repair: ₹{veh.repairExpenses.toLocaleString('en-IN')}
+                      </p>
+                    </TableCell>
+                    <TableCell>
+                      <Select
+                        value={veh.assignedInstructorId ?? ''}
+                        aria-label={`Assign instructor for ${veh.registrationNumber}`}
+                        className="h-8 w-40 text-xs"
+                        onChange={(e) =>
+                          updateVehicle.mutate({
+                            vehicleId: veh.id,
+                            patch: {
+                              assignedInstructorId: e.target.value || null,
+                            },
+                          })
                         }
-                        className="capitalize"
                       >
-                        {veh.status.replace('_', ' ')}
-                      </Badge>
+                        <option value="">Unassigned</option>
+                        {instructors
+                          .filter((i) => i.status === 'active')
+                          .map((inst) => (
+                            <option key={inst.id} value={inst.id}>
+                              {inst.name}
+                            </option>
+                          ))}
+                      </Select>
+                    </TableCell>
+                    <TableCell>
                       <Select
                         value={veh.status}
                         aria-label={`Change status for ${veh.registrationNumber}`}
-                        className="h-7 w-36 text-xs"
+                        className="h-8 w-36 text-xs"
                         onChange={(e) =>
                           updateVehicle.mutate({
                             vehicleId: veh.id,
@@ -530,9 +508,22 @@ export function VehiclesPage() {
                           Under Maintenance
                         </option>
                       </Select>
-                    </div>
-                  </TableCell>
-                </TableRow>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {veh.status !== 'under_maintenance' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setBreakdownVehicle(veh)
+                          }}
+                        >
+                          <AlertTriangle className="size-3.5 text-amber-600" />
+                          Breakdown
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
               ))}
             </TableBody>
           </Table>
@@ -615,4 +606,3 @@ export function VehiclesPage() {
     </div>
   )
 }
-

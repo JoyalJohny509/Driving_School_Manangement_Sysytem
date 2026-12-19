@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowRight, CheckCircle2 } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { WorkflowStepper } from '@/components/shared/WorkflowStepper'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -53,18 +53,20 @@ export function LearnerFormDialog({
     register,
     handleSubmit,
     reset,
-    watch,
+    control,
     formState: { errors, isSubmitting },
   } = useForm<LearnerFormValues>({
     resolver: zodResolver(learnerFormSchema),
     defaultValues: {
       fullName: '',
+      age: 22,
       phone: '',
       email: '',
       dateOfBirth: '',
       address: '',
       emergencyContact: '',
       vehiclePreference: 'car',
+      needsWomanInstructor: false,
       licenceStatus: 'none',
       licenceNumber: '',
       licenceExpiry: '',
@@ -84,12 +86,14 @@ export function LearnerFormDialog({
           : sourceEnquiry.licenceStatus
       reset({
         fullName: sourceEnquiry.learnerName,
+        age: sourceEnquiry.age,
         phone: sourceEnquiry.phone,
         email: sourceEnquiry.email || '',
         dateOfBirth: '',
         address: sourceEnquiry.preferredPickupLocation,
         emergencyContact: '',
         vehiclePreference: sourceEnquiry.preferredVehicle,
+        needsWomanInstructor: sourceEnquiry.needsWomanInstructor,
         licenceStatus: mappedLicence,
         licenceNumber: '',
         licenceExpiry: '',
@@ -101,12 +105,14 @@ export function LearnerFormDialog({
     } else {
       reset({
         fullName: '',
+        age: 22,
         phone: '',
         email: '',
         dateOfBirth: '',
         address: '',
         emergencyContact: '',
         vehiclePreference: 'car',
+        needsWomanInstructor: false,
         licenceStatus: 'none',
         licenceNumber: '',
         licenceExpiry: '',
@@ -118,7 +124,7 @@ export function LearnerFormDialog({
     }
   }, [open, sourceEnquiry, reset])
 
-  const licenceStatus = watch('licenceStatus')
+  const licenceStatus = useWatch({ control, name: 'licenceStatus' })
   const requiresLicenceNumber =
     licenceStatus === 'learners_permit' || licenceStatus === 'permanent'
 
@@ -168,7 +174,7 @@ export function LearnerFormDialog({
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           {/* Personal Information */}
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1.5">
               <Label htmlFor="lrn-name">Full Name *</Label>
               <Input
@@ -180,6 +186,23 @@ export function LearnerFormDialog({
               {errors.fullName && (
                 <p className="text-xs text-destructive">
                   {errors.fullName.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="lrn-age">Age *</Label>
+              <Input
+                id="lrn-age"
+                type="number"
+                min={16}
+                max={90}
+                aria-invalid={Boolean(errors.age)}
+                {...register('age', { valueAsNumber: true })}
+              />
+              {errors.age && (
+                <p className="text-xs text-destructive">
+                  {errors.age.message}
                 </p>
               )}
             </div>
@@ -199,6 +222,15 @@ export function LearnerFormDialog({
               )}
             </div>
           </div>
+
+          <label className="flex items-center gap-2 text-xs font-medium">
+            <input
+              type="checkbox"
+              className="size-4 rounded border"
+              {...register('needsWomanInstructor')}
+            />
+            <span>Prefer Woman Instructor</span>
+          </label>
 
           {/* Contact Details */}
           <div className="grid gap-4 sm:grid-cols-3">

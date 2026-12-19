@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { CheckCircle2, FileText } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { WorkflowStepper } from '@/components/shared/WorkflowStepper'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -49,7 +49,7 @@ export function RecordPaymentDialog({
   const {
     register,
     handleSubmit,
-    watch,
+    control,
     setValue,
     reset,
     setError,
@@ -58,7 +58,9 @@ export function RecordPaymentDialog({
     resolver: zodResolver(paymentRecordSchema),
     defaultValues: {
       enrollmentId: '',
+      category: 'course_fee',
       amount: 0,
+      govtFeeAmount: 0,
       paymentMode: 'upi',
       paymentDate: new Date().toISOString().split('T')[0],
       transactionRef: '',
@@ -68,13 +70,14 @@ export function RecordPaymentDialog({
 
   useEffect(() => {
     if (!open) return
-    setConfirmedTx(null)
     const target =
       pendingEnrollments.find((e) => e.enrollmentId === defaultEnrollmentId) ??
       pendingEnrollments[0]
     reset({
       enrollmentId: target?.enrollmentId ?? '',
+      category: 'course_fee',
       amount: target ? Math.min(2500, target.remainingBalance) : 0,
+      govtFeeAmount: 0,
       paymentMode: 'upi',
       paymentDate: new Date().toISOString().split('T')[0],
       transactionRef: `TXN-${Date.now().toString().slice(-6)}`,
@@ -82,8 +85,15 @@ export function RecordPaymentDialog({
     })
   }, [open, defaultEnrollmentId, reset]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const selectedEnrollmentId = watch('enrollmentId')
-  const enteredAmount = Number(watch('amount') || 0)
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setConfirmedTx(null)
+    }
+    onOpenChange(nextOpen)
+  }
+
+  const selectedEnrollmentId = useWatch({ control, name: 'enrollmentId' })
+  const enteredAmount = Number(useWatch({ control, name: 'amount' }) || 0)
   const selectedSummary = summaries.find(
     (s) => s.enrollmentId === selectedEnrollmentId
   )
@@ -111,7 +121,7 @@ export function RecordPaymentDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-lg">
         {confirmedTx ? (
           <>
@@ -158,12 +168,12 @@ export function RecordPaymentDialog({
             </div>
 
             <DialogFooter>
-              <Button variant="outline" onClick={() => onOpenChange(false)}>
+              <Button variant="outline" onClick={() => handleOpenChange(false)}>
                 Done
               </Button>
               <Button
                 onClick={() => {
-                  onOpenChange(false)
+                  handleOpenChange(false)
                   onViewInvoice(confirmedTx)
                 }}
               >
@@ -245,9 +255,19 @@ export function RecordPaymentDialog({
                   </div>
                 )}
 
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-3">
                   <div className="space-y-1.5">
-                    <Label htmlFor="pay-amount">Payment Amount (₹) *</Label>
+                    <Label htmlFor="pay-cat">Payment Category *</Label>
+                    <Select id="pay-cat" {...register('category')}>
+                      <option value="course_fee">Course Fee</option>
+                      <option value="extra_lesson">Extra Lesson</option>
+                      <option value="refresher_lesson">Refresher Lesson</option>
+                      <option value="licence_service">Licence Service</option>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="pay-amount">School Fee (₹) *</Label>
                     <Input
                       id="pay-amount"
                       type="number"
@@ -262,14 +282,24 @@ export function RecordPaymentDialog({
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="pay-mode">Payment Method *</Label>
-                    <Select id="pay-mode" {...register('paymentMode')}>
-                      <option value="upi">UPI</option>
-                      <option value="cash">Cash</option>
-                      <option value="card">Card</option>
-                      <option value="bank_transfer">Bank Transfer</option>
-                    </Select>
+                    <Label htmlFor="pay-govt">Govt / RTO Fee (₹)</Label>
+                    <Input
+                      id="pay-govt"
+                      type="number"
+                      aria-invalid={Boolean(errors.govtFeeAmount)}
+                      {...register('govtFeeAmount', { valueAsNumber: true })}
+                    />
                   </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="pay-mode">Payment Method *</Label>
+                  <Select id="pay-mode" {...register('paymentMode')}>
+                    <option value="upi">UPI</option>
+                    <option value="cash">Cash</option>
+                    <option value="card">Card</option>
+                    <option value="bank_transfer">Bank Transfer</option>
+                  </Select>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -348,7 +378,7 @@ export function RecordPaymentDialog({
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => onOpenChange(false)}
+                    onClick={() => handleOpenChange(false)}
                   >
                     Cancel
                   </Button>

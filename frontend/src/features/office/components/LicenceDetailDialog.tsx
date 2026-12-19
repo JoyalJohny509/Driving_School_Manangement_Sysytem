@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   AlertTriangle,
@@ -8,7 +9,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -68,7 +69,7 @@ export function LicenceDetailDialog({
   const {
     register,
     handleSubmit,
-    watch,
+    control,
     reset,
     formState: { errors, isSubmitting },
   } = useForm<LicenceUpdateValues>({
@@ -80,6 +81,8 @@ export function LicenceDetailDialog({
     },
   })
 
+  const watchedIssueDate = useWatch({ control, name: 'issueDate' })
+
   useEffect(() => {
     if (!record) return
     reset({
@@ -87,14 +90,11 @@ export function LicenceDetailDialog({
       issueDate: record.issueDate,
       documentVerification: record.documentVerification,
     })
-    setDocMeta(undefined)
-    setDocError(null)
   }, [record, reset])
 
   if (!record) return null
 
   const eligibility = evaluateLicenceEligibility(record)
-  const watchedIssueDate = watch('issueDate')
   const previewExpiry = record.isPermanent
     ? record.expiryDate
     : watchedIssueDate
@@ -136,8 +136,16 @@ export function LicenceDetailDialog({
     return d.toISOString().split('T')[0]
   })()
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setDocMeta(undefined)
+      setDocError(null)
+    }
+    onOpenChange(nextOpen)
+  }
+
   return (
-    <Dialog open={Boolean(record)} onOpenChange={onOpenChange}>
+    <Dialog open={Boolean(record)} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <div className="flex flex-wrap items-center gap-2 pr-6">
@@ -393,14 +401,29 @@ export function LicenceDetailDialog({
                       <option value="failed">Failed</option>
                     </Select>
                     {test.status === 'failed' && eligibility.isEligibleForTest && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => onBookRtoTest(record, true)}
-                      >
-                        Schedule Retest
-                      </Button>
+                      <div className="flex gap-1.5">
+                        <Button size="sm" variant="ghost" asChild>
+                          <Link to="/office/schedule">Add Lessons</Link>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onBookRtoTest(record, true)}
+                        >
+                          Schedule Retest
+                        </Button>
+                      </div>
+                    )}
+                    {test.status === 'passed' && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant="success">Review Requested</Badge>
+                        <Button size="sm" variant="outline" asChild>
+                          <Link to="/office/enrollments">
+                            Offer Highway Course
+                          </Link>
+                        </Button>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -410,7 +433,7 @@ export function LicenceDetailDialog({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={() => handleOpenChange(false)}>
             Close
           </Button>
         </DialogFooter>

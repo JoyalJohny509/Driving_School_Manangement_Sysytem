@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import {
   CheckCircle2,
   Clock,
@@ -39,6 +39,11 @@ import { officeApi } from '@/features/office/api/officeApi'
 import { officeKeys } from '@/features/office/hooks/useOfficeQueries'
 import { queueOfflineNote } from '@/lib/offline/db'
 import { useOfflineSync } from '@/lib/offline/use-offline-sync'
+import {
+  cacheTodaySchedule,
+  getCachedTodaySchedule,
+  type CachedScheduleLesson,
+} from '@/lib/offline/db'
 import {
   useInstructors,
   useScheduledLessons,
@@ -133,6 +138,7 @@ export function InstructorTodaySchedulePage() {
   })
   const [cancelTarget, setCancelTarget] = useState<ScheduledLesson | null>(null)
   const [noteSavedMsg, setNoteSavedMsg] = useState<string | null>(null)
+  const [, setCachedFallback] = useState<CachedScheduleLesson[]>([])
   const { isOnline, refreshPendingCount, syncNow } = useOfflineSync()
 
   const todaysLessons = useMemo(() => {
@@ -143,6 +149,27 @@ export function InstructorTodaySchedulePage() {
       )
       .sort((a, b) => a.startTime.localeCompare(b.startTime))
   }, [lessons, selectedInstructorId])
+
+  useEffect(() => {
+    if (todaysLessons.length > 0) {
+      const mapped: CachedScheduleLesson[] = todaysLessons.map((l) => ({
+        id: l.id,
+        timeSlot: formatTimeRange(l.startTime, l.durationMinutes),
+        learnerId: l.learnerId,
+        learnerName: l.learnerName,
+        pickupAddress: l.pickupLocation,
+        vehiclePlate: l.vehicleRegistration,
+        status: l.status,
+      }))
+      void cacheTodaySchedule(TODAY, selectedInstructorId, mapped)
+    } else if (!navigator.onLine) {
+      void getCachedTodaySchedule(TODAY).then((cached) => {
+        if (cached && cached.instructorId === selectedInstructorId) {
+          setCachedFallback(cached.lessons)
+        }
+      })
+    }
+  }, [todaysLessons, selectedInstructorId])
 
   const activeCount = todaysLessons.filter(
     (l) => l.status !== 'cancelled'

@@ -26,14 +26,48 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
 
 export const TOKEN_STORAGE_KEY = 'driveflow_access_token'
 
+export interface BackendHealthResponse {
+  status: 'ok' | 'degraded'
+  db: string
+  db_timezone: string | null
+  app_timezone: string
+}
+
+export const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1'
+
 export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS !== 'false'
 
 /** Backwards-compatible alias for existing feature modules */
 export const USE_MOCK_API = USE_MOCKS
 
 export const BASE_URL = (
-  import.meta.env.VITE_API_URL || 'http://localhost:8000/api'
+  import.meta.env.VITE_API_URL || API_BASE_URL
 ).replace(/\/$/, '')
+
+export function getAuthToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function setAuthToken(token: string): void {
+  localStorage.setItem(TOKEN_STORAGE_KEY, token)
+}
+
+export function clearAuthToken(): void {
+  localStorage.removeItem(TOKEN_STORAGE_KEY)
+}
+
+function getApiOrigin(): string {
+  try {
+    return new URL(API_BASE_URL, window.location.origin).origin
+  } catch {
+    return 'http://localhost:8000'
+  }
+}
 
 function buildUrl(
   path: string,
@@ -142,10 +176,7 @@ export async function apiRequest<T>(
   const mergedHeaders = new Headers(headers)
   mergedHeaders.set('Accept', 'application/json')
 
-  const token =
-    typeof window !== 'undefined'
-      ? localStorage.getItem(TOKEN_STORAGE_KEY)
-      : null
+  const token = getAuthToken()
   if (token && !mergedHeaders.has('Authorization')) {
     mergedHeaders.set('Authorization', `Bearer ${token}`)
   }
@@ -170,6 +201,9 @@ export async function apiRequest<T>(
   })
 
   if (!response.ok) {
+    if (response.status === 401) {
+      clearAuthToken()
+    }
     let payload: BackendErrorPayload | undefined
     try {
       payload = (await response.json()) as BackendErrorPayload
@@ -185,6 +219,23 @@ export async function apiRequest<T>(
   }
 
   return (await response.json()) as T
+}
+
+/**
+ * Checks the live FastAPI `/health` endpoint (implemented in `backend/app/main.py`).
+ */
+export async function checkBackendHealth(): Promise<BackendHealthResponse> {
+  const response = await fetch(`${getApiOrigin()}/health`, {
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      'HEALTH_CHECK_FAILED',
+      `Health check failed with status ${response.status}`
+    )
+  }
+  return (await response.json()) as BackendHealthResponse
 }
 
 export const apiClient = {

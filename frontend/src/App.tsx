@@ -1,55 +1,152 @@
+import { Suspense, lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
+import { RoleGuard } from '@/components/auth/RoleGuard'
 import { AppShell } from '@/components/layout/AppShell'
+import { LoadingState } from '@/components/shared/StateViews'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { RoleProvider, useRole } from '@/context/RoleContext'
-import { LearnerDashboardPage } from '@/features/learner/pages/LearnerDashboardPage'
-import { LearnerProgressPage } from '@/features/learner/pages/LearnerProgressPage'
-import { LearnerSelfProfilePage } from '@/features/learner/pages/LearnerSelfProfilePage'
-import { PracticeTestsPage } from '@/features/learner/pages/PracticeTestsPage'
-import { EnquiriesPage } from '@/features/office/pages/EnquiriesPage'
-import { EnrollmentsPage } from '@/features/office/pages/EnrollmentsPage'
-import { LearnerProfilePage } from '@/features/office/pages/LearnerProfilePage'
-import { LearnersPage } from '@/features/office/pages/LearnersPage'
-import { LicenceManagementPage } from '@/features/office/pages/LicenceManagementPage'
-import { OfficeDashboardPage } from '@/features/office/pages/OfficeDashboardPage'
-import { OwnerDashboardPage } from '@/features/owner/pages/OwnerDashboardPage'
-import { OwnerFleetPage } from '@/features/owner/pages/OwnerFleetPage'
-import { OwnerPerformancePage } from '@/features/owner/pages/OwnerPerformancePage'
-import { OwnerReportsPage } from '@/features/owner/pages/OwnerReportsPage'
-import { OwnerRevenuePage } from '@/features/owner/pages/OwnerRevenuePage'
-import { PaymentsPage } from '@/features/payments/pages/PaymentsPage'
-import { InstructorTodaySchedulePage } from '@/features/scheduling/pages/InstructorTodaySchedulePage'
-import { InstructorsPage } from '@/features/scheduling/pages/InstructorsPage'
-import { SchedulingPage } from '@/features/scheduling/pages/SchedulingPage'
-import { VehiclesPage } from '@/features/scheduling/pages/VehiclesPage'
 import { queryClient } from '@/lib/query-client'
-import { LoginPage } from '@/pages/LoginPage'
-import { RoleDashboardPage } from '@/pages/RoleDashboardPage'
-import { SharedProgressPage } from '@/pages/SharedProgressPage'
-import { ROLE_CONFIG, type UserRole } from '@/types/roles'
+import { ROLE_CONFIG } from '@/types/roles'
 
-function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated } = useRole()
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />
-  }
-  return <>{children}</>
-}
-
-function RoleGuard({
-  allowed,
-  children,
-}: {
-  allowed: UserRole[]
-  children: React.ReactNode
-}) {
-  const { role } = useRole()
-  if (!allowed.includes(role)) {
-    return <Navigate to={ROLE_CONFIG[role].basePath} replace />
-  }
-  return <>{children}</>
-}
+const LoginPage = lazy(() =>
+  import('@/pages/LoginPage').then((m) => ({ default: m.LoginPage }))
+)
+const RoleDashboardPage = lazy(() =>
+  import('@/pages/RoleDashboardPage').then((m) => ({
+    default: m.RoleDashboardPage,
+  }))
+)
+const SharedProgressPage = lazy(() =>
+  import('@/pages/SharedProgressPage').then((m) => ({
+    default: m.SharedProgressPage,
+  }))
+)
+const LearnerDashboardPage = lazy(() =>
+  import('@/features/learner/pages/LearnerDashboardPage').then((m) => ({
+    default: m.LearnerDashboardPage,
+  }))
+)
+const LearnerLessonsPage = lazy(() =>
+  import('@/features/learner/pages/LearnerLessonsPage').then((m) => ({
+    default: m.LearnerLessonsPage,
+  }))
+)
+const LearnerProgressPage = lazy(() =>
+  import('@/features/learner/pages/LearnerProgressPage').then((m) => ({
+    default: m.LearnerProgressPage,
+  }))
+)
+const LearnerSelfProfilePage = lazy(() =>
+  import('@/features/learner/pages/LearnerSelfProfilePage').then((m) => ({
+    default: m.LearnerSelfProfilePage,
+  }))
+)
+const PracticeTestsPage = lazy(() =>
+  import('@/features/learner/pages/PracticeTestsPage').then((m) => ({
+    default: m.PracticeTestsPage,
+  }))
+)
+const EnquiriesPage = lazy(() =>
+  import('@/features/office/pages/EnquiriesPage').then((m) => ({
+    default: m.EnquiriesPage,
+  }))
+)
+const EnrollmentsPage = lazy(() =>
+  import('@/features/office/pages/EnrollmentsPage').then((m) => ({
+    default: m.EnrollmentsPage,
+  }))
+)
+const FinesPage = lazy(() =>
+  import('@/features/office/pages/FinesPage').then((m) => ({
+    default: m.FinesPage,
+  }))
+)
+const LearnerProfilePage = lazy(() =>
+  import('@/features/office/pages/LearnerProfilePage').then((m) => ({
+    default: m.LearnerProfilePage,
+  }))
+)
+const LearnersPage = lazy(() =>
+  import('@/features/office/pages/LearnersPage').then((m) => ({
+    default: m.LearnersPage,
+  }))
+)
+const LicenceManagementPage = lazy(() =>
+  import('@/features/office/pages/LicenceManagementPage').then((m) => ({
+    default: m.LicenceManagementPage,
+  }))
+)
+const OfficeDashboardPage = lazy(() =>
+  import('@/features/office/pages/OfficeDashboardPage').then((m) => ({
+    default: m.OfficeDashboardPage,
+  }))
+)
+const OwnerDashboardPage = lazy(() =>
+  import('@/features/owner/pages/OwnerDashboardPage').then((m) => ({
+    default: m.OwnerDashboardPage,
+  }))
+)
+const OwnerFleetPage = lazy(() =>
+  import('@/features/owner/pages/OwnerFleetPage').then((m) => ({
+    default: m.OwnerFleetPage,
+  }))
+)
+const OwnerPerformancePage = lazy(() =>
+  import('@/features/owner/pages/OwnerPerformancePage').then((m) => ({
+    default: m.OwnerPerformancePage,
+  }))
+)
+const OwnerReportsPage = lazy(() =>
+  import('@/features/owner/pages/OwnerReportsPage').then((m) => ({
+    default: m.OwnerReportsPage,
+  }))
+)
+const OwnerRevenuePage = lazy(() =>
+  import('@/features/owner/pages/OwnerRevenuePage').then((m) => ({
+    default: m.OwnerRevenuePage,
+  }))
+)
+const PaymentsPage = lazy(() =>
+  import('@/features/payments/pages/PaymentsPage').then((m) => ({
+    default: m.PaymentsPage,
+  }))
+)
+const InstructorLearnersPage = lazy(() =>
+  import('@/features/scheduling/pages/InstructorLearnersPage').then((m) => ({
+    default: m.InstructorLearnersPage,
+  }))
+)
+const InstructorNotesPage = lazy(() =>
+  import('@/features/scheduling/pages/InstructorNotesPage').then((m) => ({
+    default: m.InstructorNotesPage,
+  }))
+)
+const InstructorPickupsPage = lazy(() =>
+  import('@/features/scheduling/pages/InstructorPickupsPage').then((m) => ({
+    default: m.InstructorPickupsPage,
+  }))
+)
+const InstructorTodaySchedulePage = lazy(() =>
+  import('@/features/scheduling/pages/InstructorTodaySchedulePage').then(
+    (m) => ({ default: m.InstructorTodaySchedulePage })
+  )
+)
+const InstructorsPage = lazy(() =>
+  import('@/features/scheduling/pages/InstructorsPage').then((m) => ({
+    default: m.InstructorsPage,
+  }))
+)
+const SchedulingPage = lazy(() =>
+  import('@/features/scheduling/pages/SchedulingPage').then((m) => ({
+    default: m.SchedulingPage,
+  }))
+)
+const VehiclesPage = lazy(() =>
+  import('@/features/scheduling/pages/VehiclesPage').then((m) => ({
+    default: m.VehiclesPage,
+  }))
+)
 
 function HomeRedirect() {
   const { isAuthenticated, role } = useRole()
@@ -63,201 +160,88 @@ function HomeRedirect() {
 
 function RoleRoutes() {
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      {/* Public read-only guardian progress link (replaces standalone Parent role) */}
-      <Route path="/progress/:learnerId" element={<SharedProgressPage />} />
+    <Suspense fallback={<LoadingState rows={4} />}>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        {/* Public read-only guardian progress link */}
+        <Route path="/progress/:learnerId" element={<SharedProgressPage />} />
 
-      <Route
-        element={
-          <RequireAuth>
-            <AppShell />
-          </RequireAuth>
-        }
-      >
-        <Route path="/" element={<HomeRedirect />} />
+        <Route element={<AppShell />}>
+          <Route path="/" element={<HomeRedirect />} />
 
-        {/* Office Portal */}
-        <Route
-          path="/office"
-          element={
-            <RoleGuard allowed={['office', 'owner']}>
-              <OfficeDashboardPage />
-            </RoleGuard>
-          }
-        />
-        <Route
-          path="/office/leads"
-          element={
-            <RoleGuard allowed={['office', 'owner']}>
-              <EnquiriesPage />
-            </RoleGuard>
-          }
-        />
-        <Route
-          path="/office/learners"
-          element={
-            <RoleGuard allowed={['office', 'owner']}>
-              <LearnersPage />
-            </RoleGuard>
-          }
-        />
-        <Route
-          path="/office/learners/:learnerId"
-          element={
-            <RoleGuard allowed={['office', 'owner']}>
-              <LearnerProfilePage />
-            </RoleGuard>
-          }
-        />
-        <Route
-          path="/office/enrollments"
-          element={
-            <RoleGuard allowed={['office', 'owner']}>
-              <EnrollmentsPage />
-            </RoleGuard>
-          }
-        />
-        <Route
-          path="/office/licences"
-          element={
-            <RoleGuard allowed={['office', 'owner']}>
-              <LicenceManagementPage />
-            </RoleGuard>
-          }
-        />
-        <Route
-          path="/office/instructors"
-          element={
-            <RoleGuard allowed={['office', 'owner']}>
-              <InstructorsPage />
-            </RoleGuard>
-          }
-        />
-        <Route
-          path="/office/vehicles"
-          element={
-            <RoleGuard allowed={['office', 'owner']}>
-              <VehiclesPage />
-            </RoleGuard>
-          }
-        />
-        <Route
-          path="/office/schedule"
-          element={
-            <RoleGuard allowed={['office', 'owner']}>
-              <SchedulingPage />
-            </RoleGuard>
-          }
-        />
-        <Route
-          path="/office/payments"
-          element={
-            <RoleGuard allowed={['office', 'owner']}>
-              <PaymentsPage />
-            </RoleGuard>
-          }
-        />
+          {/* Office Role Routes */}
+          <Route element={<RoleGuard allowedRoles={['office', 'owner']} />}>
+            <Route path="/office" element={<OfficeDashboardPage />} />
+            <Route path="/office/leads" element={<EnquiriesPage />} />
+            <Route path="/office/learners" element={<LearnersPage />} />
+            <Route
+              path="/office/learners/:learnerId"
+              element={<LearnerProfilePage />}
+            />
+            <Route path="/office/enrollments" element={<EnrollmentsPage />} />
+            <Route path="/office/licences" element={<LicenceManagementPage />} />
+            <Route path="/office/instructors" element={<InstructorsPage />} />
+            <Route path="/office/vehicles" element={<VehiclesPage />} />
+            <Route path="/office/schedule" element={<SchedulingPage />} />
+            <Route path="/office/payments" element={<PaymentsPage />} />
+            <Route path="/office/fines" element={<FinesPage />} />
+          </Route>
 
-        {/* Instructor Portal */}
-        <Route
-          path="/instructor"
-          element={
-            <RoleGuard allowed={['instructor']}>
-              <InstructorTodaySchedulePage />
-            </RoleGuard>
-          }
-        />
+          {/* Learner Role Routes */}
+          <Route element={<RoleGuard allowedRoles={['learner']} />}>
+            <Route path="/learner" element={<LearnerDashboardPage />} />
+            <Route path="/learner/lessons" element={<LearnerLessonsPage />} />
+            <Route path="/learner/progress" element={<LearnerProgressPage />} />
+            <Route
+              path="/learner/practice-tests"
+              element={<PracticeTestsPage />}
+            />
+            <Route path="/learner/profile" element={<LearnerSelfProfilePage />} />
+            <Route
+              path="/learner/payments"
+              element={<LearnerSelfProfilePage />}
+            />
+          </Route>
 
-        {/* Learner Portal */}
-        <Route
-          path="/learner"
-          element={
-            <RoleGuard allowed={['learner']}>
-              <LearnerDashboardPage />
-            </RoleGuard>
-          }
-        />
-        <Route
-          path="/learner/progress"
-          element={
-            <RoleGuard allowed={['learner']}>
-              <LearnerProgressPage />
-            </RoleGuard>
-          }
-        />
-        <Route
-          path="/learner/practice-tests"
-          element={
-            <RoleGuard allowed={['learner']}>
-              <PracticeTestsPage />
-            </RoleGuard>
-          }
-        />
-        <Route
-          path="/learner/profile"
-          element={
-            <RoleGuard allowed={['learner']}>
-              <LearnerSelfProfilePage />
-            </RoleGuard>
-          }
-        />
+          {/* Parent Role Route — single focused read-only screen */}
+          <Route element={<RoleGuard allowedRoles={['parent']} />}>
+            <Route path="/parent" element={<RoleDashboardPage />} />
+          </Route>
 
-        {/* Parent Portal — single focused read-only screen */}
-        <Route
-          path="/parent"
-          element={
-            <RoleGuard allowed={['parent']}>
-              <RoleDashboardPage />
-            </RoleGuard>
-          }
-        />
+          {/* Instructor Role Routes */}
+          <Route element={<RoleGuard allowedRoles={['instructor']} />}>
+            <Route
+              path="/instructor"
+              element={<InstructorTodaySchedulePage />}
+            />
+            <Route
+              path="/instructor/pickups"
+              element={<InstructorPickupsPage />}
+            />
+            <Route path="/instructor/notes" element={<InstructorNotesPage />} />
+            <Route
+              path="/instructor/learners"
+              element={<InstructorLearnersPage />}
+            />
+          </Route>
 
-        {/* Owner Portal */}
-        <Route
-          path="/owner"
-          element={
-            <RoleGuard allowed={['owner']}>
-              <OwnerDashboardPage />
-            </RoleGuard>
-          }
-        />
-        <Route
-          path="/owner/revenue"
-          element={
-            <RoleGuard allowed={['owner']}>
-              <OwnerRevenuePage />
-            </RoleGuard>
-          }
-        />
-        <Route
-          path="/owner/expenses"
-          element={
-            <RoleGuard allowed={['owner']}>
-              <OwnerFleetPage />
-            </RoleGuard>
-          }
-        />
-        <Route
-          path="/owner/performance"
-          element={
-            <RoleGuard allowed={['owner']}>
-              <OwnerPerformancePage />
-            </RoleGuard>
-          }
-        />
-        <Route
-          path="/owner/dues"
-          element={
-            <RoleGuard allowed={['owner']}>
-              <OwnerReportsPage />
-            </RoleGuard>
-          }
-        />
+          {/* Owner Role Routes */}
+          <Route element={<RoleGuard allowedRoles={['owner']} />}>
+            <Route path="/owner" element={<OwnerDashboardPage />} />
+            <Route path="/owner/revenue" element={<OwnerRevenuePage />} />
+            <Route path="/owner/expenses" element={<OwnerFleetPage />} />
+            <Route
+              path="/owner/performance"
+              element={<OwnerPerformancePage />}
+            />
+            <Route path="/owner/dues" element={<OwnerReportsPage />} />
+            <Route path="/owner/reports" element={<OwnerReportsPage />} />
+          </Route>
 
-        <Route path="*" element={<HomeRedirect />} />
-      </Route>
-    </Routes>
+          <Route path="*" element={<HomeRedirect />} />
+        </Route>
+      </Routes>
+    </Suspense>
   )
 }
 

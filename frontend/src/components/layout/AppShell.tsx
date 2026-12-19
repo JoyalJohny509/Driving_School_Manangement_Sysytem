@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { ChevronDown, Download, LogOut, Menu, X } from 'lucide-react'
+import {
+  ChevronDown,
+  Download,
+  LogOut,
+  Menu,
+  X,
+} from 'lucide-react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -30,17 +36,23 @@ export function AppShell() {
   const location = useLocation()
   const syncState = useOfflineSync()
 
-  const [mobileOpen, setMobileOpen] = useState(false)
+  const collapsed = false
+  const [mobileOpenPath, setMobileOpenPath] = useState<string | null>(null)
+  const mobileOpen = mobileOpenPath === location.pathname
+  const setMobileOpen = (open: boolean) =>
+    setMobileOpenPath(open ? location.pathname : null)
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null)
 
   const navItems = ROLE_NAVIGATION[role]
   const activeNav =
-    navItems.find((item) => item.path === location.pathname) ?? navItems[0]
-
-  useEffect(() => {
-    setMobileOpen(false)
-  }, [location.pathname])
+    navItems.find((item) => item.path === location.pathname) ??
+    navItems.find(
+      (item) =>
+        item.path !== ROLE_CONFIG[role].basePath &&
+        location.pathname.startsWith(`${item.path}/`)
+    ) ??
+    navItems[0]
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -137,14 +149,16 @@ export function AppShell() {
               {user.avatarInitials}
             </AvatarFallback>
           </Avatar>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-medium text-foreground">
-              {user.name}
-            </p>
-            <p className="truncate text-[11px] text-muted-foreground">
-              {user.subtitle}
-            </p>
-          </div>
+          {!collapsed && (
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-medium text-foreground">
+                {user.name}
+              </p>
+              <p className="truncate text-[11px] text-muted-foreground">
+                {user.subtitle}
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </div>

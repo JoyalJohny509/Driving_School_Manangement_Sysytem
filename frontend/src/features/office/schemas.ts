@@ -14,6 +14,11 @@ export const enquiryFormSchema = z.object({
     .string()
     .trim()
     .min(2, 'Learner name must be at least 2 characters'),
+  age: z
+    .number()
+    .int()
+    .min(16, 'Learner must be at least 16 years old')
+    .max(90, 'Enter a valid age'),
   phone: z
     .string()
     .trim()
@@ -36,6 +41,8 @@ export const enquiryFormSchema = z.object({
   courseInterest: z.string().trim().min(2, 'Select a course of interest'),
   source: z.enum(['walk-in', 'phone', 'whatsapp']),
   status: z.enum(['new', 'contacted', 'trial', 'converted', 'lost']),
+  needsWomanInstructor: z.boolean(),
+  trialLessonRequested: z.boolean(),
   notes: z.string().trim().max(400, 'Notes must be under 400 characters').optional(),
 })
 
@@ -47,6 +54,11 @@ export const learnerFormSchema = z
       .string()
       .trim()
       .min(2, 'Full name must be at least 2 characters'),
+    age: z
+      .number()
+      .int()
+      .min(16, 'Learner must be at least 16 years old')
+      .max(90, 'Enter a valid age'),
     phone: z
       .string()
       .trim()
@@ -68,6 +80,7 @@ export const learnerFormSchema = z
       .or(z.literal(''))
       .optional(),
     vehiclePreference: z.enum(['car', 'two-wheeler']),
+    needsWomanInstructor: z.boolean(),
     licenceStatus: z.enum(['none', 'applied', 'learners_permit', 'permanent']),
     licenceNumber: z.string().trim().optional(),
     licenceExpiry: z.string().trim().optional(),

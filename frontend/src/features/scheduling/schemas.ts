@@ -33,7 +33,7 @@ export const lessonFormSchema = z.object({
   instructorId: z.string().min(1, 'Please select an instructor'),
   vehicleId: z.string().min(1, 'Please select a vehicle'),
   courseId: z.string().min(1, 'Please select a course'),
-  lessonType: z.enum(['car', 'scooter', 'refresher']),
+  lessonType: z.enum(['car', 'scooter', 'refresher', 'extra']),
   date: z.string().min(4, 'Please select a lesson date'),
   startTime: z.string().min(4, 'Please select a start time'),
   durationMinutes: z

@@ -1,11 +1,14 @@
-import React, { createContext, useContext, useState } from 'react'
+import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   apiRequest,
-  TOKEN_STORAGE_KEY,
+  clearAuthToken,
+  getAuthToken,
+  setAuthToken,
   USE_MOCKS,
 } from '@/lib/api/client'
 import { ROLE_CONFIG, type DemoUser, type UserRole } from '@/types/roles'
+import { RoleContext, useRole } from './role-context'
 
 interface LoginResponse {
   access_token: string
@@ -19,18 +22,6 @@ interface LoginResponse {
   }
 }
 
-interface RoleContextValue {
-  role: UserRole
-  user: DemoUser
-  isAuthenticated: boolean
-  token: string | null
-  setRole: (role: UserRole) => void
-  loginAsDemoRole: (role: UserRole) => void
-  loginWithCredentials: (email: string, password: string) => Promise<void>
-  logout: () => void
-}
-
-const RoleContext = createContext<RoleContextValue | null>(null)
 const ROLE_STORAGE_KEY = 'driveflow_active_role'
 const AUTH_FLAG_KEY = 'driveflow_authenticated'
 const AUTH_USER_KEY = 'driveflow_auth_user'
@@ -60,7 +51,7 @@ function getInitialUser(role: UserRole): DemoUser {
 
 function getInitialAuth(): boolean {
   if (!USE_MOCKS) {
-    return Boolean(localStorage.getItem(TOKEN_STORAGE_KEY))
+    return Boolean(getAuthToken())
   }
   return localStorage.getItem(AUTH_FLAG_KEY) === 'true'
 }
@@ -78,9 +69,7 @@ function getInitials(name: string): string {
 export function RoleProvider({ children }: { children: React.ReactNode }) {
   const [role, setRoleState] = useState<UserRole>(getInitialRole)
   const [user, setUser] = useState<DemoUser>(() => getInitialUser(getInitialRole()))
-  const [token, setToken] = useState<string | null>(() =>
-    localStorage.getItem(TOKEN_STORAGE_KEY)
-  )
+  const [token, setToken] = useState<string | null>(() => getAuthToken())
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(getInitialAuth)
   const navigate = useNavigate()
 
@@ -97,9 +86,9 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem(AUTH_USER_KEY, JSON.stringify(nextUser))
     localStorage.setItem(AUTH_FLAG_KEY, 'true')
     if (nextToken) {
-      localStorage.setItem(TOKEN_STORAGE_KEY, nextToken)
+      setAuthToken(nextToken)
     } else {
-      localStorage.removeItem(TOKEN_STORAGE_KEY)
+      clearAuthToken()
     }
   }
 
@@ -115,9 +104,12 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     navigate(ROLE_CONFIG[nextRole].basePath, { replace: true })
   }
 
+  const loginAsRole = (nextRole: UserRole) => {
+    loginAsDemoRole(nextRole)
+  }
+
   const loginWithCredentials = async (email: string, password: string) => {
     if (USE_MOCKS) {
-      // Allow testing email login in mock mode by matching demo role prefix
       const lower = email.toLowerCase()
       const matchedRole: UserRole = lower.includes('owner')
         ? 'owner'
@@ -153,10 +145,10 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
   }
 
   const logout = () => {
+    clearAuthToken()
     setIsAuthenticated(false)
     setToken(null)
-    localStorage.removeItem(TOKEN_STORAGE_KEY)
-    localStorage.removeItem(AUTH_FLAG_KEY)
+    localStorage.setItem(AUTH_FLAG_KEY, 'false')
     localStorage.removeItem(AUTH_USER_KEY)
     navigate('/login', { replace: true })
   }
@@ -169,6 +161,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated,
         token,
         setRole,
+        loginAsRole,
         loginAsDemoRole,
         loginWithCredentials,
         logout,
@@ -179,10 +172,4 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
   )
 }
 
-export function useRole(): RoleContextValue {
-  const ctx = useContext(RoleContext)
-  if (!ctx) {
-    throw new Error('useRole must be used within a RoleProvider')
-  }
-  return ctx
-}
+export { useRole }

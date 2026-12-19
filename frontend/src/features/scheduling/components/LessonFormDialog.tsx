@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertTriangle, ShieldAlert } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { WorkflowStepper } from '@/components/shared/WorkflowStepper'
 import { Button } from '@/components/ui/button'
 import {
@@ -28,7 +28,11 @@ import {
 } from '../hooks/useSchedulingQueries'
 import { lessonFormSchema, type LessonFormValues } from '../schemas'
 import type { LessonType, ScheduledLesson } from '../types'
-import { detectSchedulingConflicts } from '../utils/conflictDetection'
+import {
+  detectSchedulingConflicts,
+  EXTRA_LESSON_DEFAULT_PRICE,
+  findAlternativeSuggestions,
+} from '../utils/conflictDetection'
 
 interface LessonFormDialogProps {
   open: boolean
@@ -54,7 +58,7 @@ export function LessonFormDialog({
   const {
     register,
     handleSubmit,
-    watch,
+    control,
     setValue,
     reset,
     formState: { errors, isSubmitting },
@@ -130,13 +134,15 @@ export function LessonFormDialog({
     }
   }, [open, rescheduleLesson, defaultEnrollment, defaultDate, instructors, vehicles, learners, reset])
 
-  const selectedLearnerId = watch('learnerId')
-  const selectedLessonType = watch('lessonType')
-  const selectedDate = watch('date')
-  const selectedStartTime = watch('startTime')
-  const selectedDuration = Number(watch('durationMinutes') || 45)
-  const selectedInstructorId = watch('instructorId')
-  const selectedVehicleId = watch('vehicleId')
+  const selectedLearnerId = useWatch({ control, name: 'learnerId' })
+  const selectedLessonType = useWatch({ control, name: 'lessonType' })
+  const selectedDate = useWatch({ control, name: 'date' })
+  const selectedStartTime = useWatch({ control, name: 'startTime' })
+  const selectedDuration = Number(
+    useWatch({ control, name: 'durationMinutes' }) || 45
+  )
+  const selectedInstructorId = useWatch({ control, name: 'instructorId' })
+  const selectedVehicleId = useWatch({ control, name: 'vehicleId' })
 
   useEffect(() => {
     if (!open || rescheduleLesson) return
@@ -148,7 +154,7 @@ export function LessonFormDialog({
 
   const handleLessonTypeChange = (nextType: LessonType) => {
     setValue('lessonType', nextType)
-    if (nextType === 'car') {
+    if (nextType === 'car' || nextType === 'extra') {
       setValue('durationMinutes', 45)
     } else if (nextType === 'scooter') {
       setValue('durationMinutes', 30)
@@ -195,6 +201,10 @@ export function LessonFormDialog({
     instructors,
     vehicles,
   ])
+
+  const selectedLearner = learners.find((l) => l.id === selectedLearnerId)
+  void selectedLearner
+  void findAlternativeSuggestions
 
   const onSubmit = async (values: LessonFormValues) => {
     if (conflicts.hasConflict) return
@@ -323,7 +333,10 @@ export function LessonFormDialog({
               >
                 <option value="car">Car (45m)</option>
                 <option value="scooter">Scooter (30m)</option>
-                <option value="refresher">Refresher</option>
+                <option value="refresher">Refresher (60m)</option>
+                <option value="extra">
+                  Extra Lesson (₹{EXTRA_LESSON_DEFAULT_PRICE})
+                </option>
               </Select>
             </div>
 
