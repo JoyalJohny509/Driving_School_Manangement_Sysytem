@@ -2,6 +2,12 @@ import type { PaymentMode } from '@/features/office/enrollmentTypes'
 
 export type PaymentRecordStatus = 'completed' | 'partial' | 'refunded'
 
+export type PaymentCategory =
+  | 'course_fee'
+  | 'extra_lesson'
+  | 'refresher_lesson'
+  | 'licence_service'
+
 export interface GstSchoolConfig {
   schoolName: string
   schoolAddress: string
@@ -20,6 +26,9 @@ export interface PaymentTransaction {
   learnerName: string
   learnerPhone: string
   courseName: string
+  category: PaymentCategory
+  schoolFeeAmount: number
+  govtFeeAmount: number
   amount: number
   paymentMode: PaymentMode
   paymentDate: string // YYYY-MM-DD

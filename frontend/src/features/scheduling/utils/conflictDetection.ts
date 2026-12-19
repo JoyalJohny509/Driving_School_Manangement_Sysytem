@@ -1,5 +1,9 @@
 import type { FleetVehicle, Instructor, ScheduledLesson } from '../types'
 
+export const WORKING_HOURS_START = '06:00'
+export const WORKING_HOURS_END = '20:00'
+export const EXTRA_LESSON_DEFAULT_PRICE = 450
+
 export function timeToMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number)
   if (Number.isNaN(h) || Number.isNaN(m)) return 0
@@ -15,6 +19,19 @@ export function minutesToTime(totalMinutes: number): string {
 export function formatTimeRange(startTime: string, durationMinutes: number): string {
   const endTime = minutesToTime(timeToMinutes(startTime) + durationMinutes)
   return `${startTime} – ${endTime}`
+}
+
+export function isLateCancellation(
+  lessonDate: string,
+  startTime: string,
+  now: Date = new Date()
+): boolean {
+  const [y, m, d] = lessonDate.split('-').map(Number)
+  const [hh, mm] = startTime.split(':').map(Number)
+  if (!y || !m || !d || Number.isNaN(hh) || Number.isNaN(mm)) return false
+  const lessonStart = new Date(y, m - 1, d, hh, mm, 0)
+  const diffHours = (lessonStart.getTime() - now.getTime()) / (1000 * 60 * 60)
+  return diffHours >= 0 && diffHours < 3
 }
 
 export interface ConflictCheckInput {
@@ -47,15 +64,23 @@ export function detectSchedulingConflicts(
   const endMin = startMin + input.durationMinutes
 
   let availabilityConflict: string | null = null
+  const workStart = timeToMinutes(WORKING_HOURS_START)
+  const workEnd = timeToMinutes(WORKING_HOURS_END)
+  if (startMin < workStart || endMin > workEnd) {
+    availabilityConflict = `Lessons must be within school working hours (${WORKING_HOURS_START} – ${WORKING_HOURS_END}).`
+  }
+
   const instructor = instructors.find((i) => i.id === input.instructorId)
   if (instructor) {
     if (instructor.status !== 'active') {
       availabilityConflict = `${instructor.name} is currently inactive.`
+    } else if (instructor.isAbsent) {
+      availabilityConflict = `${instructor.name} is marked absent. Select an alternative instructor.`
     } else {
       const availStart = timeToMinutes(instructor.availableFrom)
       const availEnd = timeToMinutes(instructor.availableTo)
       if (startMin < availStart || endMin > availEnd) {
-        availabilityConflict = `${instructor.name} is only available between ${instructor.availableFrom} and ${instructor.availableTo}.`
+        availabilityConflict = `${instructor.name} (${instructor.shift} shift) is only available between ${instructor.availableFrom} and ${instructor.availableTo}.`
       }
       if (input.date) {
         const [y, m, d] = input.date.split('-').map(Number)
@@ -109,3 +134,46 @@ export function detectSchedulingConflicts(
   }
 }
 
+export function findAlternativeSuggestions(
+  input: Omit<ConflictCheckInput, 'instructorId' | 'vehicleId'>,
+  lessons: ScheduledLesson[],
+  instructors: Instructor[],
+  vehicles: FleetVehicle[],
+  preferWomanInstructor = false
+): {
+  alternativeInstructors: Instructor[]
+  alternativeVehicles: FleetVehicle[]
+} {
+  const alternativeInstructors = instructors.filter((inst) => {
+    if (inst.status !== 'active' || inst.isAbsent) return false
+    if (preferWomanInstructor && inst.gender !== 'female') return false
+    const result = detectSchedulingConflicts(
+      {
+        ...input,
+        instructorId: inst.id,
+        vehicleId: inst.assignedVehicleId ?? vehicles[0]?.id ?? '',
+      },
+      lessons,
+      instructors,
+      vehicles
+    )
+    return !result.instructorConflict && !result.availabilityConflict
+  })
+
+  const alternativeVehicles = vehicles.filter((veh) => {
+    if (veh.status === 'under_maintenance') return false
+    const result = detectSchedulingConflicts(
+      {
+        ...input,
+        instructorId: alternativeInstructors[0]?.id ?? instructors[0]?.id ?? '',
+        vehicleId: veh.id,
+      },
+      lessons,
+      instructors,
+      vehicles
+    )
+    return !result.vehicleConflict
+  })
+
+  return { alternativeInstructors, alternativeVehicles }
+}

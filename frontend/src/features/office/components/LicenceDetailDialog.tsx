@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   AlertTriangle,
@@ -385,14 +386,29 @@ export function LicenceDetailDialog({
                       <option value="failed">Failed</option>
                     </Select>
                     {test.status === 'failed' && eligibility.isEligibleForTest && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => onBookRtoTest(record, true)}
-                      >
-                        Schedule Retest
-                      </Button>
+                      <div className="flex gap-1.5">
+                        <Button size="sm" variant="ghost" asChild>
+                          <Link to="/office/schedule">Add Lessons</Link>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onBookRtoTest(record, true)}
+                        >
+                          Schedule Retest
+                        </Button>
+                      </div>
+                    )}
+                    {test.status === 'passed' && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant="success">Review Requested</Badge>
+                        <Button size="sm" variant="outline" asChild>
+                          <Link to="/office/enrollments">
+                            Offer Highway Course
+                          </Link>
+                        </Button>
+                      </div>
                     )}
                   </div>
                 </div>

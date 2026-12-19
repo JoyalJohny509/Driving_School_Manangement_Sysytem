@@ -58,12 +58,14 @@ export function LearnerFormDialog({
     resolver: zodResolver(learnerFormSchema),
     defaultValues: {
       fullName: '',
+      age: 22,
       phone: '',
       email: '',
       dateOfBirth: '',
       address: '',
       emergencyContact: '',
       vehiclePreference: 'car',
+      needsWomanInstructor: false,
       licenceStatus: 'none',
       licenceNumber: '',
       licenceExpiry: '',
@@ -83,12 +85,14 @@ export function LearnerFormDialog({
           : sourceEnquiry.licenceStatus
       reset({
         fullName: sourceEnquiry.learnerName,
+        age: sourceEnquiry.age,
         phone: sourceEnquiry.phone,
         email: sourceEnquiry.email || '',
         dateOfBirth: '',
         address: sourceEnquiry.preferredPickupLocation,
         emergencyContact: '',
         vehiclePreference: sourceEnquiry.preferredVehicle,
+        needsWomanInstructor: sourceEnquiry.needsWomanInstructor,
         licenceStatus: mappedLicence,
         licenceNumber: '',
         licenceExpiry: '',
@@ -100,12 +104,14 @@ export function LearnerFormDialog({
     } else {
       reset({
         fullName: '',
+        age: 22,
         phone: '',
         email: '',
         dateOfBirth: '',
         address: '',
         emergencyContact: '',
         vehiclePreference: 'car',
+        needsWomanInstructor: false,
         licenceStatus: 'none',
         licenceNumber: '',
         licenceExpiry: '',
@@ -165,7 +171,7 @@ export function LearnerFormDialog({
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           {/* Personal Information */}
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1.5">
               <Label htmlFor="lrn-name">Full Name *</Label>
               <Input
@@ -177,6 +183,23 @@ export function LearnerFormDialog({
               {errors.fullName && (
                 <p className="text-xs text-destructive">
                   {errors.fullName.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="lrn-age">Age *</Label>
+              <Input
+                id="lrn-age"
+                type="number"
+                min={16}
+                max={90}
+                aria-invalid={Boolean(errors.age)}
+                {...register('age', { valueAsNumber: true })}
+              />
+              {errors.age && (
+                <p className="text-xs text-destructive">
+                  {errors.age.message}
                 </p>
               )}
             </div>
@@ -196,6 +219,15 @@ export function LearnerFormDialog({
               )}
             </div>
           </div>
+
+          <label className="flex items-center gap-2 text-xs font-medium">
+            <input
+              type="checkbox"
+              className="size-4 rounded border"
+              {...register('needsWomanInstructor')}
+            />
+            <span>Prefer Woman Instructor</span>
+          </label>
 
           {/* Contact Details */}
           <div className="grid gap-4 sm:grid-cols-3">

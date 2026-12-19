@@ -25,7 +25,11 @@ import {
 } from '../hooks/useSchedulingQueries'
 import { lessonFormSchema, type LessonFormValues } from '../schemas'
 import type { LessonType, ScheduledLesson } from '../types'
-import { detectSchedulingConflicts } from '../utils/conflictDetection'
+import {
+  detectSchedulingConflicts,
+  EXTRA_LESSON_DEFAULT_PRICE,
+  findAlternativeSuggestions,
+} from '../utils/conflictDetection'
 
 interface LessonFormDialogProps {
   open: boolean
@@ -122,10 +126,12 @@ export function LessonFormDialog({
 
   const handleLessonTypeChange = (nextType: LessonType) => {
     setValue('lessonType', nextType)
-    if (nextType === 'car') {
+    if (nextType === 'car' || nextType === 'extra') {
       setValue('durationMinutes', 45)
     } else if (nextType === 'scooter') {
       setValue('durationMinutes', 30)
+    } else if (nextType === 'refresher') {
+      setValue('durationMinutes', 60)
     }
   }
 
@@ -166,6 +172,35 @@ export function LessonFormDialog({
     lessons,
     instructors,
     vehicles,
+  ])
+
+  const selectedLearner = learners.find((l) => l.id === selectedLearnerId)
+  const suggestions = useMemo(() => {
+    if (!conflicts.hasConflict || !selectedDate || !selectedStartTime) {
+      return { alternativeInstructors: [], alternativeVehicles: [] }
+    }
+    return findAlternativeSuggestions(
+      {
+        date: selectedDate,
+        startTime: selectedStartTime,
+        durationMinutes: selectedDuration,
+        ignoreLessonId: rescheduleLesson?.id,
+      },
+      lessons,
+      instructors,
+      vehicles,
+      selectedLearner?.needsWomanInstructor ?? false
+    )
+  }, [
+    conflicts.hasConflict,
+    selectedDate,
+    selectedStartTime,
+    selectedDuration,
+    rescheduleLesson?.id,
+    lessons,
+    instructors,
+    vehicles,
+    selectedLearner?.needsWomanInstructor,
   ])
 
   const onSubmit = async (values: LessonFormValues) => {
@@ -287,7 +322,10 @@ export function LessonFormDialog({
               >
                 <option value="car">Car (45m)</option>
                 <option value="scooter">Scooter (30m)</option>
-                <option value="refresher">Refresher</option>
+                <option value="refresher">Refresher (60m)</option>
+                <option value="extra">
+                  Extra Lesson (₹{EXTRA_LESSON_DEFAULT_PRICE})
+                </option>
               </Select>
             </div>
 
@@ -364,6 +402,43 @@ export function LessonFormDialog({
                 <p>• {conflicts.instructorConflict}</p>
               )}
               {conflicts.vehicleConflict && <p>• {conflicts.vehicleConflict}</p>}
+              {(suggestions.alternativeInstructors.length > 0 ||
+                suggestions.alternativeVehicles.length > 0) && (
+                <div className="mt-2 flex flex-wrap gap-1.5 pt-1">
+                  {suggestions.alternativeInstructors.slice(0, 2).map((alt) => (
+                    <Button
+                      key={alt.id}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-6 bg-background px-2 text-[11px] text-foreground"
+                      onClick={() =>
+                        setValue('instructorId', alt.id, {
+                          shouldValidate: true,
+                        })
+                      }
+                    >
+                      Use {alt.name}
+                    </Button>
+                  ))}
+                  {suggestions.alternativeVehicles.slice(0, 2).map((veh) => (
+                    <Button
+                      key={veh.id}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-6 bg-background px-2 text-[11px] text-foreground"
+                      onClick={() =>
+                        setValue('vehicleId', veh.id, {
+                          shouldValidate: true,
+                        })
+                      }
+                    >
+                      Use {veh.registrationNumber}
+                    </Button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

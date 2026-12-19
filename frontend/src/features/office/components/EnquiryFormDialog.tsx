@@ -40,6 +40,7 @@ export function EnquiryFormDialog({
     resolver: zodResolver(enquiryFormSchema),
     defaultValues: {
       learnerName: '',
+      age: 22,
       phone: '',
       email: '',
       preferredVehicle: 'car',
@@ -49,6 +50,8 @@ export function EnquiryFormDialog({
       courseInterest: COURSE_OPTIONS[0],
       source: 'walk-in',
       status: 'new',
+      needsWomanInstructor: false,
+      trialLessonRequested: false,
       notes: '',
     },
   })
@@ -70,8 +73,8 @@ export function EnquiryFormDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="enq-name">Learner Name *</Label>
               <Input
                 id="enq-name"
@@ -87,6 +90,25 @@ export function EnquiryFormDialog({
             </div>
 
             <div className="space-y-1.5">
+              <Label htmlFor="enq-age">Age *</Label>
+              <Input
+                id="enq-age"
+                type="number"
+                min={16}
+                max={90}
+                aria-invalid={Boolean(errors.age)}
+                {...register('age', { valueAsNumber: true })}
+              />
+              {errors.age && (
+                <p className="text-xs text-destructive">
+                  {errors.age.message}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
               <Label htmlFor="enq-phone">Phone Number *</Label>
               <Input
                 id="enq-phone"
@@ -100,9 +122,7 @@ export function EnquiryFormDialog({
                 </p>
               )}
             </div>
-          </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="enq-email">Email</Label>
               <Input
@@ -118,7 +138,9 @@ export function EnquiryFormDialog({
                 </p>
               )}
             </div>
+          </div>
 
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="enq-source">Enquiry Source *</Label>
               <Select id="enq-source" {...register('source')}>
@@ -126,6 +148,24 @@ export function EnquiryFormDialog({
                 <option value="phone">Phone</option>
                 <option value="whatsapp">WhatsApp</option>
               </Select>
+            </div>
+            <div className="flex flex-col justify-end gap-2 pb-1 text-xs">
+              <label className="flex items-center gap-2 font-medium">
+                <input
+                  type="checkbox"
+                  className="size-4 rounded border"
+                  {...register('needsWomanInstructor')}
+                />
+                <span>Needs Woman Instructor</span>
+              </label>
+              <label className="flex items-center gap-2 font-medium">
+                <input
+                  type="checkbox"
+                  className="size-4 rounded border"
+                  {...register('trialLessonRequested')}
+                />
+                <span>Trial Lesson Requested (Nervous Beginner)</span>
+              </label>
             </div>
           </div>
 

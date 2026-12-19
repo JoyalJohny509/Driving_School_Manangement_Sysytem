@@ -21,6 +21,7 @@ export type LearnerStatus = 'active' | 'completed' | 'paused'
 export interface Enquiry {
   id: string
   learnerName: string
+  age: number
   phone: string
   email: string
   preferredVehicle: VehiclePreference
@@ -30,6 +31,8 @@ export interface Enquiry {
   courseInterest: string
   source: EnquirySource
   status: EnquiryStatus
+  needsWomanInstructor: boolean
+  trialLessonRequested: boolean
   notes?: string
   createdAt: string
   convertedLearnerId?: string
@@ -43,12 +46,14 @@ export interface LearnerSkillScore {
 export interface Learner {
   id: string
   fullName: string
+  age: number
   phone: string
   email: string
   dateOfBirth: string
   address: string
   emergencyContact: string
   vehiclePreference: VehiclePreference
+  needsWomanInstructor: boolean
   licenceStatus: LearnerLicenceStatus
   licenceNumber?: string
   licenceExpiry?: string

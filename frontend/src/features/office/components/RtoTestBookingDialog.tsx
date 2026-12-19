@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { Badge } from '@/components/ui/badge'
@@ -15,6 +15,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import {
+  useScheduledLessons,
+  useVehicles,
+} from '@/features/scheduling/hooks/useSchedulingQueries'
 import { useBookRtoTest } from '../hooks/useOfficeQueries'
 import {
   RTO_LOCATIONS,
@@ -35,6 +39,9 @@ export function RtoTestBookingDialog({
   onOpenChange,
 }: RtoTestBookingDialogProps) {
   const bookTest = useBookRtoTest()
+  const { data: vehicles = [] } = useVehicles()
+  const { data: lessons = [] } = useScheduledLessons()
+  const [selectedTestVehicle, setSelectedTestVehicle] = useState('')
 
   const {
     register,
@@ -54,14 +61,21 @@ export function RtoTestBookingDialog({
 
   useEffect(() => {
     if (!record) return
+    const practicedLesson = lessons.find((l) => l.learnerId === record.learnerId)
+    const practicedReg = practicedLesson?.vehicleRegistration ?? ''
+    setSelectedTestVehicle(practicedReg)
     reset({
       testDate: '',
       timeSlot: '09:30 AM',
       rtoLocation: RTO_LOCATIONS[0],
       bookingReference: `SARATHI-${record.learnerId}-${record.rtoTests.length + 1}`,
-      remarks: isRetest ? 'Retest scheduled after previous failed attempt.' : '',
+      remarks: isRetest
+        ? `Retest scheduled after previous failed attempt.${practicedReg ? ` Practised car: ${practicedReg}` : ''}`
+        : practicedReg
+          ? `Same-car request: ${practicedReg}`
+          : '',
     })
-  }, [record, isRetest, reset])
+  }, [record, isRetest, lessons, reset])
 
   if (!record) return null
 
@@ -148,6 +162,26 @@ export function RtoTestBookingDialog({
                 {errors.bookingReference.message}
               </p>
             )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="rto-veh">
+              Test-Day Vehicle (Same-Car Preference)
+            </Label>
+            <Select
+              id="rto-veh"
+              value={selectedTestVehicle}
+              onChange={(e) => setSelectedTestVehicle(e.target.value)}
+            >
+              <option value="">Any available training vehicle</option>
+              {vehicles
+                .filter((v) => v.status !== 'under_maintenance')
+                .map((v) => (
+                  <option key={v.id} value={v.registrationNumber}>
+                    {v.registrationNumber} — {v.model}
+                  </option>
+                ))}
+            </Select>
           </div>
 
           <div className="space-y-1.5">

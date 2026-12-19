@@ -20,10 +20,10 @@ export const ENROLLMENT_COURSES: CourseCatalogItem[] = [
   },
   {
     id: 'CRS-2W-8',
-    name: 'Two-Wheeler Gearless (8 Lessons)',
+    name: 'Two-Wheeler Gearless (10 Lessons)',
     vehicleType: 'two-wheeler',
     price: 3200,
-    includedLessons: 8,
+    includedLessons: 10,
     description: 'Balance, traffic navigation, and braking control',
   },
   {

@@ -1,27 +1,50 @@
-import { ENROLLMENT_COURSES } from '@/features/office/enrollmentSchemas'
+import { officeApi } from '@/features/office/api/officeApi'
 import { INITIAL_LEARNERS } from '@/features/office/data/mockOfficeData'
+import { ENROLLMENT_COURSES } from '@/features/office/enrollmentSchemas'
 import { apiClient, USE_MOCK_API } from '@/lib/api/client'
 import {
   INITIAL_FLEET_VEHICLES,
   INITIAL_INSTRUCTORS,
   INITIAL_SCHEDULED_LESSONS,
+  INITIAL_TRAFFIC_FINES,
 } from '../data/mockSchedulingData'
 import type { InstructorFormValues, LessonFormValues } from '../schemas'
 import type {
   FleetVehicle,
   Instructor,
   InstructorStatus,
+  ScheduleChangeNotification,
   ScheduledLesson,
   ScheduledLessonStatus,
+  TrafficFine,
   VehicleStatus,
 } from '../types'
-import { detectSchedulingConflicts } from '../utils/conflictDetection'
+import {
+  detectSchedulingConflicts,
+  EXTRA_LESSON_DEFAULT_PRICE,
+  isLateCancellation,
+} from '../utils/conflictDetection'
 
 let instructorsStore: Instructor[] = [...INITIAL_INSTRUCTORS]
 let vehiclesStore: FleetVehicle[] = [...INITIAL_FLEET_VEHICLES]
 let lessonsStore: ScheduledLesson[] = [...INITIAL_SCHEDULED_LESSONS]
+let finesStore: TrafficFine[] = [...INITIAL_TRAFFIC_FINES]
+let scheduleNotificationsStore: ScheduleChangeNotification[] = []
 
 const delay = (ms = 100) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function pushNotification(learnerId: string, learnerName: string, message: string) {
+  scheduleNotificationsStore = [
+    {
+      id: `SCH-NTF-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      learnerId,
+      learnerName,
+      message,
+      createdAt: new Date().toISOString(),
+    },
+    ...scheduleNotificationsStore,
+  ]
+}
 
 export const schedulingApi = {
   async getInstructors(): Promise<Instructor[]> {
@@ -63,13 +86,17 @@ export const schedulingApi = {
     const created: Instructor = {
       id: `INS-0${nextNum}`,
       name: values.name,
+      gender: 'male',
       phone: values.phone,
       email: values.email,
       specialization: values.specialization,
       assignedVehicleId,
+      shift: 'morning',
       availableFrom: values.availableFrom,
       availableTo: values.availableTo,
       workingDays: [1, 2, 3, 4, 5, 6],
+      hourlyRate: 340,
+      isAbsent: false,
       status: values.status,
     }
     instructorsStore = [created, ...instructorsStore]
@@ -94,6 +121,32 @@ export const schedulingApi = {
       i.id === instructorId ? updated : i
     )
     return updated
+  },
+
+  async toggleInstructorAbsence(
+    instructorId: string,
+    isAbsent: boolean
+  ): Promise<{ instructor: Instructor; affectedLessons: ScheduledLesson[] }> {
+    await delay(80)
+    const existing = instructorsStore.find((i) => i.id === instructorId)
+    if (!existing) throw new Error('Instructor not found')
+    const updated: Instructor = { ...existing, isAbsent }
+    instructorsStore = instructorsStore.map((i) =>
+      i.id === instructorId ? updated : i
+    )
+    const affectedLessons = lessonsStore.filter(
+      (l) => l.instructorId === instructorId && l.status === 'scheduled'
+    )
+    if (isAbsent) {
+      for (const l of affectedLessons) {
+        pushNotification(
+          l.learnerId,
+          l.learnerName,
+          `Your ${l.date} ${l.startTime} lesson with ${existing.name} is being reassigned due to instructor absence.`
+        )
+      }
+    }
+    return { instructor: updated, affectedLessons }
   },
 
   async getVehicles(): Promise<FleetVehicle[]> {
@@ -138,6 +191,65 @@ export const schedulingApi = {
     }
 
     return updated
+  },
+
+  async reportVehicleBreakdown(
+    vehicleId: string,
+    reason: string,
+    replacementVehicleId?: string
+  ): Promise<{
+    vehicle: FleetVehicle
+    affectedLessons: ScheduledLesson[]
+  }> {
+    await delay(100)
+    const existing = vehiclesStore.find((v) => v.id === vehicleId)
+    if (!existing) throw new Error('Vehicle not found')
+
+    const updatedVehicle: FleetVehicle = {
+      ...existing,
+      status: 'under_maintenance',
+      breakdownCount: existing.breakdownCount + 1,
+      maintenanceNotes: `Breakdown reported: ${reason}`,
+    }
+    vehiclesStore = vehiclesStore.map((v) =>
+      v.id === vehicleId ? updatedVehicle : v
+    )
+
+    const affectedLessons = lessonsStore.filter(
+      (l) => l.vehicleId === vehicleId && l.status === 'scheduled'
+    )
+
+    const replacement = replacementVehicleId
+      ? vehiclesStore.find((v) => v.id === replacementVehicleId)
+      : undefined
+
+    for (const lesson of affectedLessons) {
+      if (replacement) {
+        lessonsStore = lessonsStore.map((l) =>
+          l.id === lesson.id
+            ? {
+                ...l,
+                vehicleId: replacement.id,
+                vehicleRegistration: replacement.registrationNumber,
+                notes: `${l.notes ? `${l.notes} | ` : ''}Vehicle swapped due to breakdown.`,
+              }
+            : l
+        )
+        pushNotification(
+          lesson.learnerId,
+          lesson.learnerName,
+          `Vehicle ${existing.registrationNumber} had a breakdown. Your ${lesson.date} ${lesson.startTime} lesson has been reassigned to ${replacement.registrationNumber}.`
+        )
+      } else {
+        pushNotification(
+          lesson.learnerId,
+          lesson.learnerName,
+          `Vehicle ${existing.registrationNumber} is under maintenance; office will reschedule your ${lesson.date} ${lesson.startTime} lesson.`
+        )
+      }
+    }
+
+    return { vehicle: updatedVehicle, affectedLessons }
   },
 
   async getLessons(): Promise<ScheduledLesson[]> {
@@ -219,6 +331,11 @@ export const schedulingApi = {
       lessonsStore = lessonsStore.map((l) =>
         l.id === rescheduleId ? updated : l
       )
+      pushNotification(
+        updated.learnerId,
+        updated.learnerName,
+        `Your lesson was rescheduled to ${updated.date} at ${updated.startTime} with ${updated.instructorName}.`
+      )
       return updated
     }
 
@@ -240,6 +357,8 @@ export const schedulingApi = {
       durationMinutes: values.durationMinutes,
       pickupLocation: values.pickupLocation,
       status: 'scheduled',
+      extraLessonPrice:
+        values.lessonType === 'extra' ? EXTRA_LESSON_DEFAULT_PRICE : undefined,
       notes: values.notes || undefined,
     }
     lessonsStore = [created, ...lessonsStore]
@@ -258,9 +377,95 @@ export const schedulingApi = {
     await delay(80)
     const existing = lessonsStore.find((l) => l.id === lessonId)
     if (!existing) throw new Error('Lesson not found')
-    const updated: ScheduledLesson = { ...existing, status }
+
+    let lateCancelled = existing.lateCancelled
+    if (status === 'completed' && existing.status !== 'completed') {
+      officeApi.incrementLearnerCompletedLessons(existing.learnerId, 1)
+    } else if (status === 'cancelled' && existing.status !== 'cancelled') {
+      if (isLateCancellation(existing.date, existing.startTime)) {
+        lateCancelled = true
+        // Late cancellation (< 3 hours) still counts against learner's course
+        officeApi.incrementLearnerCompletedLessons(existing.learnerId, 1)
+      }
+      pushNotification(
+        existing.learnerId,
+        existing.learnerName,
+        lateCancelled
+          ? `Lesson on ${existing.date} (${existing.startTime}) was cancelled <3 hours before start and counted against your course.`
+          : `Lesson on ${existing.date} (${existing.startTime}) was cancelled.`
+      )
+    }
+
+    const updated: ScheduledLesson = { ...existing, status, lateCancelled }
     lessonsStore = lessonsStore.map((l) => (l.id === lessonId ? updated : l))
     return updated
   },
-}
 
+  async getTrafficFines(): Promise<TrafficFine[]> {
+    await delay(80)
+    return [...finesStore]
+  },
+
+  async createTrafficFine(input: {
+    vehicleId: string
+    fineDate: string
+    amount: number
+    reason: string
+  }): Promise<TrafficFine> {
+    await delay(100)
+    const vehicle = vehiclesStore.find((v) => v.id === input.vehicleId)
+    if (!vehicle) throw new Error('Vehicle not found')
+
+    // Identify responsible instructor from lesson on that date or assigned instructor
+    const matchingLesson = lessonsStore.find(
+      (l) =>
+        l.vehicleId === vehicle.id &&
+        l.date === input.fineDate &&
+        l.status !== 'cancelled'
+    )
+    const assignedInstructor = instructorsStore.find(
+      (i) => i.id === vehicle.assignedInstructorId
+    )
+    const instructorId =
+      matchingLesson?.instructorId ?? assignedInstructor?.id ?? null
+    const instructorName =
+      matchingLesson?.instructorName ??
+      assignedInstructor?.name ??
+      'Unassigned / Pool'
+
+    const created: TrafficFine = {
+      id: `FINE-${201 + finesStore.length}`,
+      vehicleId: vehicle.id,
+      vehicleRegistration: vehicle.registrationNumber,
+      instructorId,
+      instructorName,
+      fineDate: input.fineDate,
+      amount: input.amount,
+      reason: input.reason,
+      status: 'unpaid',
+    }
+    finesStore = [created, ...finesStore]
+    return created
+  },
+
+  async toggleFineStatus(fineId: string): Promise<TrafficFine> {
+    await delay(80)
+    const existing = finesStore.find((f) => f.id === fineId)
+    if (!existing) throw new Error('Fine not found')
+    const updated: TrafficFine = {
+      ...existing,
+      status: existing.status === 'paid' ? 'unpaid' : 'paid',
+    }
+    finesStore = finesStore.map((f) => (f.id === fineId ? updated : f))
+    return updated
+  },
+
+  async getScheduleNotifications(
+    learnerId?: string
+  ): Promise<ScheduleChangeNotification[]> {
+    await delay(50)
+    return learnerId
+      ? scheduleNotificationsStore.filter((n) => n.learnerId === learnerId)
+      : [...scheduleNotificationsStore]
+  },
+}

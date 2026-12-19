@@ -183,15 +183,27 @@ export function EnquiriesPage() {
                 <TableRow key={enq.id}>
                   <TableCell>
                     <div className="space-y-0.5">
-                      <p className="font-medium">{enq.learnerName}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="font-medium">{enq.learnerName}</p>
+                        <span className="text-xs text-muted-foreground">
+                          ({enq.age}y)
+                        </span>
+                      </div>
                       <p className="text-xs text-muted-foreground">
                         {enq.phone}
                       </p>
-                      {enq.email && (
-                        <p className="text-xs text-muted-foreground">
-                          {enq.email}
-                        </p>
-                      )}
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {enq.needsWomanInstructor && (
+                          <Badge variant="secondary" className="text-[10px]">
+                            Woman Instructor
+                          </Badge>
+                        )}
+                        {enq.trialLessonRequested && (
+                          <Badge variant="warning" className="text-[10px]">
+                            Trial Requested
+                          </Badge>
+                        )}
+                      </div>
                     </div>
                   </TableCell>
                   <TableCell>

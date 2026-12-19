@@ -2,9 +2,18 @@ import { z } from 'zod'
 
 export const paymentRecordSchema = z.object({
   enrollmentId: z.string().min(1, 'Please select an enrollment'),
+  category: z.enum([
+    'course_fee',
+    'extra_lesson',
+    'refresher_lesson',
+    'licence_service',
+  ]),
   amount: z
     .number()
-    .positive('Payment amount must be greater than ₹0'),
+    .positive('School fee amount must be greater than ₹0'),
+  govtFeeAmount: z
+    .number()
+    .min(0, 'Government fee cannot be negative'),
   paymentMode: z.enum(['cash', 'upi', 'card', 'bank_transfer']),
   paymentDate: z.string().min(4, 'Payment date is required'),
   transactionRef: z
