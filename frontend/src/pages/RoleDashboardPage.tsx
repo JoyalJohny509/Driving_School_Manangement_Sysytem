@@ -147,12 +147,13 @@ function ParentReadOnlyView() {
       }
 
   const latestInvoice =
-    payments.find((p) => p.learnerId === (learner?.id ?? 'LRN-2001')) ??
+    (learner ? payments.find((p) => p.learnerId === learner.id) : undefined) ??
     payments[0] ??
     null
 
   const handleCopyShareLink = () => {
-    const url = `${window.location.origin}/progress/LRN-2001`
+    if (!learner) return
+    const url = `${window.location.origin}/progress/${encodeURIComponent(learner.id)}`
     void navigator.clipboard?.writeText(url)
     setCopiedLink(true)
     window.setTimeout(() => setCopiedLink(false), 2000)
@@ -169,10 +170,12 @@ function ParentReadOnlyView() {
               <Badge variant="outline">Home Pick-up</Badge>
             </div>
             <h2 className="text-xl font-semibold">
-              Aarav Mehta · Car Learner (₹7,500)
+              {learner ? `${learner.fullName} · ${learner.enrolledCourse}` : 'No linked learner'}
             </h2>
             <p className="text-sm text-muted-foreground tabular-nums">
-              12 of 20 completed · 8 remaining · Next lesson: Tomorrow, 08:00 AM
+              {learner
+                ? `${learner.completedLessons} of ${learner.totalLessons} completed · ${Math.max(0, learner.totalLessons - learner.completedLessons)} remaining`
+                : 'Use /track with a progress code to view a learner snapshot.'}
             </p>
           </div>
 

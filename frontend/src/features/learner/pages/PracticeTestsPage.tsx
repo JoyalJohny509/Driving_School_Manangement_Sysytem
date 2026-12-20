@@ -9,7 +9,7 @@ import {
   ShieldAlert,
   XCircle,
 } from 'lucide-react'
-import { ErrorState, LoadingState } from '@/components/shared/StateViews'
+import { EmptyState, ErrorState, LoadingState } from '@/components/shared/StateViews'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -31,16 +31,16 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import {
-  DEFAULT_PASSING_PERCENT,
-  TEST_DURATION_SECONDS,
-  THEORY_CATEGORY_LABELS,
-} from '../data/mockLearnerPortalData'
-import {
   usePracticeQuestions,
   useSubmitPracticeTest,
   useTestAttempts,
 } from '../hooks/useLearnerQueries'
-import type { PracticeTestAttempt } from '../types'
+import {
+  DEFAULT_PASSING_PERCENT,
+  TEST_DURATION_SECONDS,
+  THEORY_CATEGORY_LABELS,
+  type PracticeTestAttempt,
+} from '../types'
 
 function formatTimer(seconds: number): string {
   const m = Math.floor(seconds / 60)
@@ -53,6 +53,7 @@ export function PracticeTestsPage() {
     data: questions,
     isLoading: qLoading,
     isError: qError,
+    error: qErrorObj,
     refetch: refetchQ,
   } = usePracticeQuestions()
   const { data: attempts = [] } = useTestAttempts()
@@ -119,7 +120,17 @@ export function PracticeTestsPage() {
       <ErrorState
         title="Unable to load practice test"
         message="Could not fetch theory questions. Please retry."
+        error={qErrorObj}
         onRetry={() => void refetchQ()}
+      />
+    )
+  }
+
+  if (questions.length === 0) {
+    return (
+      <EmptyState
+        title="No practice questions available yet"
+        description="No practice questions available in the database yet."
       />
     )
   }
@@ -233,7 +244,7 @@ export function PracticeTestsPage() {
                     Question {currentIndex + 1} of {questions.length}
                   </Badge>
                   <Badge variant="outline">
-                    {THEORY_CATEGORY_LABELS[currentQuestion.category]}
+                    {THEORY_CATEGORY_LABELS[currentQuestion.category] ?? currentQuestion.category}
                   </Badge>
                 </div>
                 <Badge
@@ -455,9 +466,11 @@ export function PracticeTestsPage() {
                       Correct answer:{' '}
                       <strong>{q.options[q.correctIndex]}</strong>
                     </p>
-                    <p className="rounded bg-muted/50 p-2 text-muted-foreground">
-                      {q.explanation}
-                    </p>
+                    {q.explanation ? (
+                      <p className="rounded bg-muted/50 p-2 text-muted-foreground">
+                        {q.explanation}
+                      </p>
+                    ) : null}
                   </div>
                 )
               })}

@@ -1,144 +1,115 @@
-import { officeApi } from '@/features/office/api/officeApi'
-import { evaluateLicenceEligibility } from '@/features/office/utils/licenceEligibility'
-import { paymentsApi } from '@/features/payments/api/paymentsApi'
-import { schedulingApi } from '@/features/scheduling/api/schedulingApi'
-import { apiClient, USE_MOCK_API } from '@/lib/api/client'
-import {
-  ACTIVE_LEARNER_ID,
-  INITIAL_ANNOUNCEMENTS,
-  INITIAL_TEST_ATTEMPTS,
-  MOCK_LEARNER_SKILL_AREAS,
-  MOCK_THEORY_QUESTIONS,
-} from '../data/mockLearnerPortalData'
+import { apiClient } from '@/lib/api/client'
 import type { LearnerProfileUpdateValues } from '../schemas'
-import type {
-  LearnerAnnouncement,
-  LearnerDashboardData,
-  LearnerSkillArea,
-  PracticeQuestion,
-  PracticeTestAttempt,
+import {
+  DEFAULT_PASSING_PERCENT,
+  type LearnerDashboardData,
+  type PracticeQuestion,
+  type PracticeTestAttempt,
+  type TheoryCategory,
 } from '../types'
 
-let attemptsStore: PracticeTestAttempt[] = [...INITIAL_TEST_ATTEMPTS]
-const announcementsStore: LearnerAnnouncement[] = [...INITIAL_ANNOUNCEMENTS]
+interface BackendQuestionItem {
+  id: string
+  question_text: string
+  options: string[]
+  category: string
+  image_url?: string | null
+  correct_option_index?: number
+}
 
-const delay = (ms = 100) => new Promise((resolve) => setTimeout(resolve, ms))
+interface BackendQuestionListResponse {
+  count: number
+  items: BackendQuestionItem[]
+}
+
+interface BackendAttemptItem {
+  id: string
+  learner_id: string
+  learner_name?: string
+  score: number
+  total_questions: number
+  score_percent: number
+  passed_readiness: boolean
+  attempted_at: string
+}
+
+interface BackendAttemptListResponse {
+  count: number
+  items: BackendAttemptItem[]
+}
+
+function mapQuestion(q: BackendQuestionItem): PracticeQuestion {
+  return {
+    id: q.id,
+    category: (q.category || 'traffic_rules') as TheoryCategory,
+    question: q.question_text,
+    options: Array.isArray(q.options) ? q.options : [],
+    correctIndex: typeof q.correct_option_index === 'number' ? q.correct_option_index : 0,
+    explanation: '',
+  }
+}
+
+function mapAttempt(
+  a: BackendAttemptItem,
+  options?: { passingPercent?: number; durationSecondsUsed?: number; answers?: Record<string, number> }
+): PracticeTestAttempt {
+  const total = Math.max(0, Number(a.total_questions || 0))
+  const correct = Math.max(0, Number(a.score || 0))
+  return {
+    id: a.id,
+    learnerId: a.learner_id,
+    submittedAt: a.attempted_at,
+    totalQuestions: total,
+    correctCount: correct,
+    incorrectCount: Math.max(0, total - correct),
+    scorePercent: Math.round(Number(a.score_percent ?? (total > 0 ? (correct / total) * 100 : 0))),
+    passingPercent: options?.passingPercent ?? DEFAULT_PASSING_PERCENT,
+    passed: Boolean(a.passed_readiness),
+    durationSecondsUsed: options?.durationSecondsUsed ?? 0,
+    answers: options?.answers ?? {},
+  }
+}
 
 export const learnerApi = {
   async getDashboardData(): Promise<LearnerDashboardData> {
-    if (!USE_MOCK_API) {
-      // Coordinate with FastAPI backend; backend enforces learner RBAC
-      return apiClient.get<LearnerDashboardData>('/learner/dashboard')
-    }
-    await delay()
-
-    const [{ learner, lessons }, allScheduled, licences, enrollments, payments] =
-      await Promise.all([
-        officeApi.getLearnerById(ACTIVE_LEARNER_ID),
-        schedulingApi.getLessons(),
-        officeApi.getLicences(),
-        officeApi.getEnrollments(),
-        paymentsApi.getPayments(),
-      ])
-
-    const upcomingLessons = allScheduled
-      .filter(
-        (l) =>
-          l.learnerId === ACTIVE_LEARNER_ID &&
-          (l.status === 'scheduled' || l.status === 'in_progress')
-      )
-      .sort((a, b) =>
-        `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`)
-      )
-
-    const completedLessons = lessons.filter((l) => l.status === 'completed')
-    const licence =
-      licences.find((l) => l.learnerId === ACTIVE_LEARNER_ID) ?? null
-    const eligibility = licence ? evaluateLicenceEligibility(licence) : null
-    const enrollment =
-      enrollments.find((e) => e.learnerId === ACTIVE_LEARNER_ID) ?? null
-    const learnerPayments = payments.filter(
-      (p) => p.learnerId === ACTIVE_LEARNER_ID
-    )
-
-    return {
-      learner,
-      upcomingLessons,
-      completedLessons,
-      licence,
-      eligibility,
-      enrollment,
-      payments: learnerPayments,
-      recentAttempts: [...attemptsStore],
-      announcements: [...announcementsStore],
-      skillAreas: [...MOCK_LEARNER_SKILL_AREAS] as LearnerSkillArea[],
-    }
+    return apiClient.get<LearnerDashboardData>('/learner/dashboard')
   },
 
   async getPracticeQuestions(): Promise<PracticeQuestion[]> {
-    if (!USE_MOCK_API) {
-      return apiClient.get<PracticeQuestion[]>('/learner/practice-tests/questions')
-    }
-    await delay(80)
-    return [...MOCK_THEORY_QUESTIONS]
+    const res = await apiClient.get<BackendQuestionListResponse>(
+      '/practice-tests/questions?include_answers=true'
+    )
+    const items = Array.isArray(res?.items) ? res.items : []
+    return items.map(mapQuestion)
   },
 
-  async getTestAttempts(): Promise<PracticeTestAttempt[]> {
-    if (!USE_MOCK_API) {
-      return apiClient.get<PracticeTestAttempt[]>('/learner/practice-tests/attempts')
-    }
-    await delay(80)
-    return [...attemptsStore]
+  async getTestAttempts(learnerId?: string): Promise<PracticeTestAttempt[]> {
+    const query = learnerId ? `?learner_id=${encodeURIComponent(learnerId)}` : ''
+    const res = await apiClient.get<BackendAttemptListResponse>(
+      `/practice-tests/attempts${query}`
+    )
+    const items = Array.isArray(res?.items) ? res.items : []
+    return items.map((item) => mapAttempt(item))
   },
 
   async submitPracticeTest(payload: {
+    learnerId: string
     answers: Record<string, number>
     passingPercent: number
     durationSecondsUsed: number
   }): Promise<PracticeTestAttempt> {
-    if (!USE_MOCK_API) {
-      // Backend validates final test scoring
-      return apiClient.post<PracticeTestAttempt>(
-        '/learner/practice-tests/submit',
-        payload
-      )
-    }
-    await delay(100)
-
-    const totalQuestions = MOCK_THEORY_QUESTIONS.length
-    let correctCount = 0
-    for (const q of MOCK_THEORY_QUESTIONS) {
-      if (payload.answers[q.id] === q.correctIndex) {
-        correctCount += 1
-      }
-    }
-    const incorrectCount = totalQuestions - correctCount
-    const scorePercent = Math.round((correctCount / totalQuestions) * 100)
-    const passed = scorePercent >= payload.passingPercent
-
-    const attempt: PracticeTestAttempt = {
-      id: `ATT-${101 + attemptsStore.length}`,
-      learnerId: ACTIVE_LEARNER_ID,
-      submittedAt: new Date().toISOString(),
-      totalQuestions,
-      correctCount,
-      incorrectCount,
-      scorePercent,
+    const res = await apiClient.post<BackendAttemptItem>('/practice-tests/submit', {
+      learner_id: payload.learnerId,
+      answers: payload.answers,
+    })
+    return mapAttempt(res, {
       passingPercent: payload.passingPercent,
-      passed,
       durationSecondsUsed: payload.durationSecondsUsed,
       answers: payload.answers,
-    }
-
-    attemptsStore = [attempt, ...attemptsStore]
-    return attempt
+    })
   },
 
   async updatePermittedProfile(values: LearnerProfileUpdateValues) {
-    if (!USE_MOCK_API) {
-      return apiClient.patch('/learner/profile', values)
-    }
-    await delay(100)
-    return officeApi.updateLearnerProfile(ACTIVE_LEARNER_ID, values)
+    return apiClient.patch('/learner/profile', values)
   },
 }

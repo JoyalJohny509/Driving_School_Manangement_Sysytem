@@ -40,24 +40,28 @@ import {
   formatTimeRange,
   isLateCancellation,
 } from '@/features/scheduling/utils/conflictDetection'
-import { ACTIVE_LEARNER_ID } from '../data/mockLearnerPortalData'
+import { useRole } from '@/context/RoleContext'
 import { useLearnerDashboard } from '../hooks/useLearnerQueries'
 
+function todayIsoDate(): string {
+  return new Date().toISOString().split('T')[0]
+}
+
 export function LearnerLessonsPage() {
-  const { data: dashboard, isLoading, isError, refetch } = useLearnerDashboard()
+  const { user } = useRole()
+  const { data: dashboard, isLoading, isError, error, refetch } = useLearnerDashboard()
   const { data: allLessons = [] } = useScheduledLessons()
   const { data: instructors = [] } = useInstructors()
   const { data: vehicles = [] } = useVehicles()
-  const { data: notifications = [] } =
-    useScheduleNotifications(ACTIVE_LEARNER_ID)
+  const { data: notifications = [] } = useScheduleNotifications(user.id)
   const saveLesson = useSaveLesson()
   const updateStatus = useUpdateLessonStatus()
 
   const [womanOnly, setWomanOnly] = useState(false)
-  const [date, setDate] = useState('2026-12-20')
+  const [date, setDate] = useState(todayIsoDate)
   const [startTime, setStartTime] = useState('09:30')
-  const [instructorId, setInstructorId] = useState('INS-01')
-  const [vehicleId, setVehicleId] = useState('VEH-CAR-01')
+  const [instructorId, setInstructorId] = useState('')
+  const [vehicleId, setVehicleId] = useState('')
   const [lessonType, setLessonType] = useState<LessonType>('car')
   const [rescheduleTarget, setRescheduleTarget] =
     useState<ScheduledLesson | null>(null)
@@ -73,6 +77,10 @@ export function LearnerLessonsPage() {
     [instructors, womanOnly]
   )
 
+  const activeInstructorId = instructorId || filteredInstructors[0]?.id || ''
+  const activeVehicleId =
+    vehicleId || vehicles.find((v) => v.status !== 'under_maintenance')?.id || ''
+
   const durationMinutes =
     lessonType === 'scooter' ? 30 : lessonType === 'refresher' ? 60 : 45
 
@@ -83,8 +91,8 @@ export function LearnerLessonsPage() {
           date,
           startTime,
           durationMinutes,
-          instructorId,
-          vehicleId,
+          instructorId: activeInstructorId,
+          vehicleId: activeVehicleId,
           ignoreLessonId: rescheduleTarget?.id,
         },
         allLessons,
@@ -95,8 +103,8 @@ export function LearnerLessonsPage() {
       date,
       startTime,
       durationMinutes,
-      instructorId,
-      vehicleId,
+      activeInstructorId,
+      activeVehicleId,
       rescheduleTarget?.id,
       allLessons,
       instructors,
@@ -110,23 +118,24 @@ export function LearnerLessonsPage() {
       <ErrorState
         title="Unable to load Lesson Booking"
         message="Could not fetch your lessons and available slots."
+        error={error}
         onRetry={() => void refetch()}
       />
     )
   }
 
-  const { learner, upcomingLessons } = dashboard
+  const { learner, upcomingLessons, enrollment } = dashboard
   const remaining = Math.max(0, learner.totalLessons - learner.completedLessons)
   const isExtra = remaining === 0 || lessonType === 'extra'
 
   const handleBookOrReschedule = async () => {
-    if (conflicts.hasConflict) return
+    if (conflicts.hasConflict || !activeInstructorId || !activeVehicleId) return
     await saveLesson.mutateAsync({
       values: {
         learnerId: learner.id,
-        instructorId,
-        vehicleId,
-        courseId: 'CRS-CAR-20',
+        instructorId: activeInstructorId,
+        vehicleId: activeVehicleId,
+        courseId: enrollment?.courseId ?? '',
         lessonType: remaining === 0 ? 'extra' : lessonType,
         date,
         startTime,
@@ -256,7 +265,7 @@ export function LearnerLessonsPage() {
               <Label htmlFor="lb-inst">Instructor</Label>
               <Select
                 id="lb-inst"
-                value={instructorId}
+                value={activeInstructorId}
                 onChange={(e) => setInstructorId(e.target.value)}
               >
                 {filteredInstructors.map((inst) => (
@@ -271,7 +280,7 @@ export function LearnerLessonsPage() {
               <Label htmlFor="lb-veh">Vehicle</Label>
               <Select
                 id="lb-veh"
-                value={vehicleId}
+                value={activeVehicleId}
                 onChange={(e) => setVehicleId(e.target.value)}
               >
                 {vehicles

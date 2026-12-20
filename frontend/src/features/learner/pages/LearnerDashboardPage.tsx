@@ -29,7 +29,6 @@ import {
 } from '@/components/ui/card'
 import { StatCard } from '@/features/office/components/StatCard'
 import { formatTimeRange } from '@/features/scheduling/utils/conflictDetection'
-import { useLicences } from '@/features/office/hooks/useOfficeQueries'
 import { buildLearnerProgress3DData } from '@/features/office/utils/learnerProgressMapper'
 import { useLearnerDashboard } from '../hooks/useLearnerQueries'
 
@@ -39,7 +38,6 @@ const LearnerProgress3D = lazy(
 
 export function LearnerDashboardPage() {
   const { data, isLoading, isError, error, refetch } = useLearnerDashboard()
-  const { data: licences = [] } = useLicences()
   const [dismissedIds, setDismissedIds] = useState<string[]>([])
   const [copiedShare, setCopiedShare] = useState(false)
 
@@ -243,10 +241,7 @@ export function LearnerDashboardPage() {
             fallback={<Skeleton className="h-[265px] w-full rounded-lg" />}
           >
             <LearnerProgress3D
-              progressData={buildLearnerProgress3DData(
-                learner,
-                licence ?? licences.find((l) => l.learnerId === learner.id)
-              )}
+              progressData={buildLearnerProgress3DData(learner, licence ?? undefined)}
             />
           </Suspense>
         </CardContent>
@@ -465,26 +460,32 @@ export function LearnerDashboardPage() {
             </Button>
           </CardHeader>
           <CardContent className="space-y-2.5">
-            {recentAttempts.slice(0, 3).map((att) => (
-              <div
-                key={att.id}
-                className="flex items-center justify-between rounded-lg border p-3 text-xs"
-              >
-                <div>
-                  <p className="font-semibold">
-                    Score: {att.scorePercent}% ({att.correctCount}/
-                    {att.totalQuestions})
-                  </p>
-                  <p className="text-muted-foreground">
-                    {new Date(att.submittedAt).toLocaleDateString()} · Passing:{' '}
-                    {att.passingPercent}%
-                  </p>
+            {recentAttempts.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                No practice test attempts recorded yet.
+              </p>
+            ) : (
+              recentAttempts.slice(0, 3).map((att) => (
+                <div
+                  key={att.id}
+                  className="flex items-center justify-between rounded-lg border p-3 text-xs"
+                >
+                  <div>
+                    <p className="font-semibold">
+                      Score: {att.scorePercent}% ({att.correctCount}/
+                      {att.totalQuestions})
+                    </p>
+                    <p className="text-muted-foreground">
+                      {new Date(att.submittedAt).toLocaleDateString()} · Passing:{' '}
+                      {att.passingPercent}%
+                    </p>
+                  </div>
+                  <Badge variant={att.passed ? 'success' : 'destructive'}>
+                    {att.passed ? 'Passed' : 'Failed'}
+                  </Badge>
                 </div>
-                <Badge variant={att.passed ? 'success' : 'destructive'}>
-                  {att.passed ? 'Passed' : 'Failed'}
-                </Badge>
-              </div>
-            ))}
+              ))
+            )}
           </CardContent>
         </Card>
       </div>
