@@ -1,7 +1,7 @@
-import { useRef } from 'react'
+import React, { useRef } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { ContactShadows, OrbitControls } from '@react-three/drei'
-import { AlertTriangle, Moon, Sun, Sunrise } from 'lucide-react'
+import { AlertTriangle, Car, Moon, Sun, Sunrise } from 'lucide-react'
 import type { Group } from 'three'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
@@ -11,6 +11,30 @@ import {
   useVehicleThemeTokens,
   type VehicleThemeTokens,
 } from './ProceduralVehicles'
+
+class CanvasErrorBoundary extends React.Component<
+  { children: React.ReactNode; fallbackLabel: string },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode; fallbackLabel: string }) {
+    super(props)
+    this.state = { hasError: false }
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true }
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex h-full flex-col items-center justify-center gap-2 rounded-lg bg-muted/40 p-4 text-center text-xs text-muted-foreground">
+          <Car className="size-6 opacity-60" />
+          <span>{this.props.fallbackLabel}</span>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
 
 export type TimeOfDayPreset = 'morning' | 'midday' | 'evening'
 
@@ -197,59 +221,62 @@ export function BookingStage3D({
       </div>
 
       <div className="min-h-0 flex-1">
-        <Canvas
-          gl={{ alpha: true, antialias: true }}
-          camera={{ position: [3.4, 2.1, 3.8], fov: 36 }}
-        >
-          <ambientLight intensity={preset.ambient} />
-          <directionalLight
-            position={preset.sunPos}
-            intensity={preset.sunIntensity}
-            color={preset.sunColor}
-          />
-          <directionalLight position={[-3, 4, -3]} intensity={0.35} />
+        <CanvasErrorBoundary fallbackLabel="3D vehicle preview unavailable on this device">
+          <Canvas
+            gl={{ alpha: true, antialias: true }}
+            camera={{ position: [3.4, 2.0, 3.8], fov: 35 }}
+          >
+            <ambientLight intensity={preset.ambient} />
+            <hemisphereLight args={['#F8FAFC', '#CBD5E1', 0.65]} />
+            <directionalLight
+              position={preset.sunPos}
+              intensity={preset.sunIntensity}
+              color={preset.sunColor}
+            />
+            <directionalLight position={[-3, 4, -3]} intensity={0.4} />
 
-          <TurntableGroup spin={false}>
-            {vehicleType === 'scooter' ? (
-              <ProceduralScooter
-                tokens={tokens}
-                bodyColor={isEvening ? '#18181B' : '#27272A'}
-                accentColor={conflict ? tokens.statusConflict : tokens.accentBlue}
-                lightsOn={preset.lightsOn}
-                hazardMode={conflict ? 'red' : 'off'}
-                shake={conflict}
-                spinWheels={false}
-              />
-            ) : (
-              <ProceduralCar
-                tokens={tokens}
-                bodyColor={isEvening ? '#18181B' : '#27272A'}
-                accentColor={conflict ? tokens.statusConflict : tokens.accentBlue}
-                lightsOn={preset.lightsOn}
-                hazardMode={conflict ? 'red' : 'off'}
-                shake={conflict}
-                spinWheels={false}
-              />
-            )}
-          </TurntableGroup>
+            <TurntableGroup spin={false}>
+              {vehicleType === 'scooter' ? (
+                <ProceduralScooter
+                  tokens={tokens}
+                  bodyColor={isEvening ? '#94A3B8' : '#CBD5E1'}
+                  accentColor={conflict ? tokens.statusConflict : tokens.accentBlue}
+                  lightsOn={preset.lightsOn}
+                  hazardMode={conflict ? 'red' : 'off'}
+                  shake={conflict}
+                  spinWheels={false}
+                />
+              ) : (
+                <ProceduralCar
+                  tokens={tokens}
+                  bodyColor={isEvening ? '#94A3B8' : '#CBD5E1'}
+                  accentColor={conflict ? tokens.statusConflict : tokens.accentBlue}
+                  lightsOn={preset.lightsOn}
+                  hazardMode={conflict ? 'red' : 'off'}
+                  shake={conflict}
+                  spinWheels={false}
+                />
+              )}
+            </TurntableGroup>
 
-          {/* Home Pick-up curbside GPS pin */}
-          {homePickup && <HomePickupPin color={tokens.accentBlue} />}
+            {/* Home Pick-up curbside GPS pin */}
+            {homePickup && <HomePickupPin color={tokens.accentBlue} />}
 
-          <ContactShadows
-            position={[0, -0.01, 0]}
-            opacity={isEvening ? 0.42 : 0.28}
-            scale={7.5}
-            blur={2.5}
-            far={4}
-          />
+            <ContactShadows
+              position={[0, -0.01, 0]}
+              opacity={isEvening ? 0.35 : 0.24}
+              scale={7.5}
+              blur={2.4}
+              far={4}
+            />
 
-          <OrbitControls
-            enablePan={false}
-            enableZoom={false}
-            maxPolarAngle={Math.PI / 2.08}
-          />
-        </Canvas>
+            <OrbitControls
+              enablePan={false}
+              enableZoom={false}
+              maxPolarAngle={Math.PI / 2.08}
+            />
+          </Canvas>
+        </CanvasErrorBoundary>
       </div>
     </div>
   )

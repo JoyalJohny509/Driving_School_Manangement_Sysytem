@@ -39,13 +39,15 @@ export function mapLeadToEnquiry(row: BackendLead): Enquiry {
         ? 'whatsapp'
         : 'phone'
   const status: EnquiryStatus =
-    row.stage === 'trial_booked'
-      ? 'trial'
-      : row.stage === 'converted'
-        ? 'converted'
-        : row.stage === 'lost'
-          ? 'lost'
-          : 'new'
+    row.stage === 'contacted'
+      ? 'contacted'
+      : row.stage === 'trial_booked'
+        ? 'trial'
+        : row.stage === 'converted'
+          ? 'converted'
+          : row.stage === 'lost'
+            ? 'lost'
+            : 'new'
 
   return {
     id: row.id,

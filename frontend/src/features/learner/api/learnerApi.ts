@@ -110,6 +110,13 @@ export const learnerApi = {
   },
 
   async updatePermittedProfile(values: LearnerProfileUpdateValues) {
-    return apiClient.patch('/learner/profile', values)
+    const digits = values.phone.replace(/\D/g, '')
+    const phone10 = digits.length >= 10 ? digits.slice(-10) : digits
+    return apiClient.patch('/learners/me', {
+      phone: phone10,
+      email: values.email.trim(),
+      address: values.address.trim(),
+      guardian_phone: values.emergencyContact?.trim() || undefined,
+    })
   },
 }

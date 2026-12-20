@@ -166,13 +166,15 @@ export const officeApi = {
   ): Promise<Enquiry> {
     if (!USE_MOCKS) {
       const stage =
-        status === 'trial'
-          ? 'trial_booked'
-          : status === 'converted'
-            ? 'converted'
-            : status === 'lost'
-              ? 'lost'
-              : 'new'
+        status === 'contacted'
+          ? 'contacted'
+          : status === 'trial'
+            ? 'trial_booked'
+            : status === 'converted'
+              ? 'converted'
+              : status === 'lost'
+                ? 'lost'
+                : 'new'
       const updated = await apiRequest<BackendLead>(`/leads/${enquiryId}`, {
         method: 'PATCH',
         body: { stage },
@@ -204,9 +206,36 @@ export const officeApi = {
     learnerId: string
   ): Promise<{ learner: Learner; lessons: LearnerLesson[] }> {
     if (!USE_MOCKS) {
-      return apiRequest<{ learner: Learner; lessons: LearnerLesson[] }>(
-        `/office/learners/${learnerId}`
-      )
+      const res = await apiRequest<{
+        learner: BackendLearner
+        lessons: Array<{
+          id: string
+          learner_id: string
+          status: string
+          slot?: string
+          home_pickup?: boolean
+          vehicle_kind?: string
+          created_at?: string
+        }>
+      }>(`/learners/${encodeURIComponent(learnerId)}/timeline`)
+      return {
+        learner: mapBackendLearner(res.learner),
+        lessons: (res.lessons ?? []).map((l) => ({
+          id: l.id,
+          learnerId: l.learner_id,
+          learnerName: res.learner.full_name,
+          date: l.created_at ? l.created_at.slice(0, 10) : '',
+          timeSlot: l.vehicle_kind ?? 'car',
+          instructorName: 'Assigned Instructor',
+          vehiclePlate: '',
+          pickupLocation: l.home_pickup ? 'Home Pickup' : 'Main Centre',
+          status: (l.status === 'completed' || l.status === 'cancelled' || l.status === 'scheduled'
+            ? l.status
+            : 'scheduled') as LearnerLesson['status'],
+          rating: undefined,
+          notes: undefined,
+        })),
+      }
     }
     await delay()
     const learner = learnersStore.find((l) => l.id === learnerId)

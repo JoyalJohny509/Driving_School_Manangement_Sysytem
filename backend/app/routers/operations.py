@@ -300,6 +300,7 @@ async def create_lesson_note(
             )
         ).mappings().one()
         await db.commit()
+        return _serialize_note(dict(row))
     except IntegrityError:
         await db.rollback()
         existing = (
@@ -367,8 +368,6 @@ async def upsert_lesson_note(
         )
     ).mappings().one()
     await db.commit()
-    return _serialize_note(dict(row))
-
     return _serialize_note(dict(row))
 
 
