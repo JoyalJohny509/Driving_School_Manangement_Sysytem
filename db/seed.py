@@ -348,7 +348,7 @@ def main() -> None:
             # ----------------------------------------------------------------
             # 5. Leads (30 across all 4 stages; 8 converted will link to learners)
             # ----------------------------------------------------------------
-            lead_stages = (["new"] * 10) + (["trial_booked"] * 6) + (["converted"] * 8) + (["lost"] * 6)
+            lead_stages = (["new"] * 70) + (["trial_booked"] * 45) + (["converted"] * 50) + (["lost"] * 45)
             rng.shuffle(lead_stages)
             lead_ids_converted = []
             for i, stage in enumerate(lead_stages):
@@ -386,22 +386,22 @@ def main() -> None:
             # 6. Learners (125) + Documents + Enrollments + Licence Tracking
             # ----------------------------------------------------------------
             licence_distribution = (
-                (["docs_collected"] * 15)
-                + (["ll_applied"] * 15)
-                + (["ll_issued"] * 18)
-                + (["waiting_30_days"] * 20)
-                + (["test_booked"] * 22)
-                + (["passed"] * 25)
-                + (["failed"] * 10)
+                (["docs_collected"] * 25)
+                + (["ll_applied"] * 25)
+                + (["ll_issued"] * 30)
+                + (["waiting_30_days"] * 32)
+                + (["test_booked"] * 35)
+                + (["passed"] * 40)
+                + (["failed"] * 18)
             )
-            assert len(licence_distribution) == 125
+            assert len(licence_distribution) == 205
 
             learners = []
             enrollments = []
             remaining_by_enr: dict[str, int] = {}
 
             used_progress_codes: set[str] = set()
-            for i in range(125):
+            for i in range(205):
                 progress_code = generate_progress_code(used_progress_codes)
                 if i == 0:
                     lid = learner1_uid
@@ -766,7 +766,7 @@ def main() -> None:
             # ----------------------------------------------------------------
             for v in vehicles:
                 is_car = v["vehicle_kind"] == "car"
-                for _ in range(rng.randint(3, 5)):
+                for _ in range(rng.randint(12, 14)):
                     ctype = rng.choices(["fuel", "service", "repair", "tyre"], weights=[55, 25, 12, 8], k=1)[0]
                     if ctype == "fuel":
                         amt = q2(rng.uniform(1800, 4200) if is_car else rng.uniform(350, 900))
@@ -896,6 +896,182 @@ def main() -> None:
                     (str(uuid.uuid4()), actor, action, etype, eid, Json(payload)),
                 )
 
+            # ----------------------------------------------------------------
+            # 17. Top-up operational tables to guarantee >= 200 rows each
+            # ----------------------------------------------------------------
+            def _count(tbl: str) -> int:
+                cur.execute(f"SELECT COUNT(*) FROM {tbl}")
+                return int(cur.fetchone()[0])
+
+            # Ensure vehicle_documents >= 205 (add historical/renewal policy docs)
+            doc_types_pool = ["insurance", "puc", "fitness", "rc"]
+            vd_idx = 0
+            while _count("vehicle_documents") < 205:
+                v = vehicles[vd_idx % len(vehicles)]
+                dtype = doc_types_pool[vd_idx % len(doc_types_pool)]
+                yr = 2022 + (vd_idx // max(1, len(vehicles))) % 4
+                expiry = date(yr, rng.randint(1, 12), rng.randint(1, 28))
+                cur.execute(
+                    """
+                    INSERT INTO vehicle_documents (id, vehicle_id, doc_type, doc_number, expiry_date, file_path)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        str(uuid.uuid4()), v["id"], f"{dtype}_renewal_{vd_idx + 1}",
+                        f"DOC-{dtype.upper()}-{yr}-{vd_idx + 1001}",
+                        expiry, f"uploads/vehicles/{v['id']}/{dtype}_renewal_{vd_idx + 1}.pdf",
+                    ),
+                )
+                vd_idx += 1
+
+            # Ensure fines >= 200 (traced to completed lessons where possible)
+            extra_fine_reasons = [
+                ("Signal jump at MG Road junction", Decimal("1000.00")),
+                ("Over-speeding on Outer Ring Road", Decimal("1500.00")),
+                ("Improper lane change near Silk Board", Decimal("500.00")),
+                ("No-parking zone stoppage", Decimal("500.00")),
+                ("Crossing stop line at red signal", Decimal("1000.00")),
+                ("Failure to yield at zebra crossing", Decimal("750.00")),
+                ("Driving without L-board sticker visible", Decimal("500.00")),
+            ]
+            f_count = _count("fines")
+            f_idx = 0
+            while f_count + f_idx < 205:
+                les = completed_lessons[f_idx % len(completed_lessons)]
+                reason, amt = extra_fine_reasons[f_idx % len(extra_fine_reasons)]
+                fine_time = les["start_dt"] + timedelta(minutes=rng.randint(5, 25))
+                cur.execute(
+                    "SELECT lesson_id FROM trace_fine_driver(%s, %s)",
+                    (les["vehicle_id"], fine_time),
+                )
+                mrow = cur.fetchone()
+                matched_id = mrow[0] if mrow else les["id"]
+                cur.execute(
+                    """
+                    INSERT INTO fines (id, vehicle_id, fine_time, amount, reason, matched_lesson_id)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    """,
+                    (str(uuid.uuid4()), les["vehicle_id"], fine_time, amt, f"{reason} (#{f_idx + 1})", matched_id),
+                )
+                f_idx += 1
+
+            # Ensure notifications >= 210
+            n_count = _count("notifications")
+            n_idx = 0
+            notif_users = [owner_uid, office_uid, instructor1_uid, learner1_uid] + [lr["id"] for lr in learners[:40]]
+            notif_types = ["lesson_reminder", "ll_reminder", "lead_followup", "doc_expiry", "payment_receipt", "system"]
+            while n_count + n_idx < 210:
+                uid = notif_users[n_idx % len(notif_users)]
+                ntype = notif_types[n_idx % len(notif_types)]
+                cur.execute(
+                    """
+                    INSERT INTO notifications (id, user_id, type, message, channel, read_at, created_at)
+                    VALUES (%s, %s, %s, %s, 'in_app', %s, %s)
+                    """,
+                    (
+                        str(uuid.uuid4()), uid, ntype,
+                        f"Automated notification #{n_idx + 1}: {ntype.replace('_', ' ').title()} update.",
+                        now_ist - timedelta(days=rng.randint(0, 7)) if n_idx % 2 == 0 else None,
+                        now_ist - timedelta(hours=rng.randint(1, 240)),
+                    ),
+                )
+                n_idx += 1
+
+            # Ensure test_questions >= 200
+            tq_count = _count("test_questions")
+            tq_idx = 0
+            while tq_count + tq_idx < 200:
+                base_q, base_opts, base_correct, base_cat = TEST_QUESTIONS[tq_idx % len(TEST_QUESTIONS)]
+                cur.execute(
+                    """
+                    INSERT INTO test_questions (id, question_text, options, correct_option_index, category, image_url)
+                    VALUES (%s, %s, %s, %s, %s, NULL)
+                    """,
+                    (
+                        str(uuid.uuid4()),
+                        f"[Practice Set {tq_idx // len(TEST_QUESTIONS) + 2}] {base_q}",
+                        Json(base_opts),
+                        base_correct,
+                        base_cat,
+                    ),
+                )
+                tq_idx += 1
+
+            # Ensure test_attempts >= 210
+            ta_count = _count("test_attempts")
+            ta_idx = 0
+            while ta_count + ta_idx < 210:
+                lr = learners[ta_idx % len(learners)]
+                total_q = 20
+                score = rng.randint(10, 20)
+                cur.execute(
+                    """
+                    INSERT INTO test_attempts (id, learner_id, score, total_questions, passed_readiness, attempted_at)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        str(uuid.uuid4()), lr["id"], score, total_q, score >= 14,
+                        now_ist - timedelta(days=rng.randint(1, 60)),
+                    ),
+                )
+                ta_idx += 1
+
+            # Ensure payments & invoices >= 205 (respecting invoices_total_matches_parts)
+            p_count = _count("payments")
+            p_idx = 0
+            while p_count + p_idx < 205:
+                enr = enrollments[p_idx % len(enrollments)]
+                pid = str(uuid.uuid4())
+                school_fee = q2(rng.choice([1500, 2000, 2500, 3000]))
+                gst_amt = q2(school_fee * Decimal("0.18"))
+                rto_fee = q2(0)
+                total_amt = q2(school_fee + gst_amt + rto_fee)
+                mode = PAYMENT_MODES[p_idx % len(PAYMENT_MODES)]
+                paid_at = now_ist - timedelta(days=rng.randint(1, 90))
+                cur.execute(
+                    """
+                    INSERT INTO payments (id, enrollment_id, learner_id, amount, category, mode, reference_no, status, paid_at)
+                    VALUES (%s, %s, %s, %s, 'course_fee', %s, %s, 'paid', %s)
+                    """,
+                    (pid, enr["id"], enr["learner_id"], total_amt, mode, f"REF-SEED-{p_idx + 1001}", paid_at),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO invoices (id, payment_id, learner_id, school_fee, gst_amount, rto_fee, total_amount, pdf_path, issued_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        str(uuid.uuid4()), pid, enr["learner_id"],
+                        school_fee, gst_amt, rto_fee, total_amt,
+                        f"uploads/invoices/{pid}.pdf", paid_at,
+                    ),
+                )
+                p_idx += 1
+
+            # Ensure audit_log >= 210
+            al_count = _count("audit_log")
+            al_idx = 0
+            audit_actions = [
+                ("lesson_booked", "lesson"),
+                ("payment_recorded", "enrollment"),
+                ("note_synced", "learner"),
+                ("lead_updated", "lead"),
+                ("licence_updated", "learner"),
+            ]
+            while al_count + al_idx < 210:
+                action, etype = audit_actions[al_idx % len(audit_actions)]
+                actor = rng.choice([owner_uid, office_uid, instructor1_uid])
+                eid = learners[al_idx % len(learners)]["id"]
+                cur.execute(
+                    """
+                    INSERT INTO audit_log (id, actor_user_id, action, entity_type, entity_id, payload)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    """,
+                    (str(uuid.uuid4()), actor, action, etype, eid, Json({"seq": al_idx + 1, "source": "seed"})),
+                )
+                al_idx += 1
+
+            tq_total = _count("test_questions")
         conn.commit()
         print("Seed completed successfully.")
         print(f"  Courses:         {len(courses)}")
@@ -904,7 +1080,7 @@ def main() -> None:
         print(f"  Leads:           {len(lead_stages)}")
         print(f"  Learners:        {len(learners)}")
         print(f"  Lessons:         {len(created_lessons)} ({len(completed_lessons)} completed)")
-        print(f"  Test questions:  {len(TEST_QUESTIONS)}")
+        print(f"  Test questions:  {tq_total}")
         print("  Demo password:   demo123")
     except Exception:
         conn.rollback()

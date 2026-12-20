@@ -122,7 +122,7 @@ export function LoginPage() {
           <div className="flex items-center gap-2">
             <Badge variant={USE_MOCKS ? 'warning' : 'success'}>{USE_MOCKS ? 'Demo Mode' : 'Live FastAPI'}</Badge>
             <Button asChild variant="ghost" size="sm"><Link to="/track">Parent Track</Link></Button>
-            <Button asChild variant="outline" size="sm"><Link to="/signup">Learner Sign Up</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link to="/signup">Sign Up</Link></Button>
           </div>
         </div>
       </header>
@@ -136,7 +136,7 @@ export function LoginPage() {
 
           <Card className="shadow-sm">
             <CardHeader className="pb-4">
-              <CardTitle className="text-lg">{showActivate ? 'Activate walk-in account' : 'Sign in'}</CardTitle>
+              <CardTitle className="text-lg">{showActivate ? 'Activate walk-in account' : 'Login'}</CardTitle>
               <CardDescription>
                 {showActivate
                   ? 'Demo mode: match your front-desk mobile number and name to set a password.'
@@ -204,7 +204,7 @@ export function LoginPage() {
                   )}
                   <Button type="submit" className="w-full rounded-lg" disabled={submitting}>
                     <KeyRound className="size-4" />
-                    {submitting ? 'Signing in...' : 'Continue'}
+                    {submitting ? 'Logging in...' : 'Login'}
                   </Button>
                   <div className="space-y-2 border-t pt-3">
                     <p className="text-[11px] font-medium text-muted-foreground">
@@ -219,7 +219,7 @@ export function LoginPage() {
                     </div>
                   </div>
                   <div className="flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
-                    <Link to="/signup" className="font-medium text-foreground underline underline-offset-4">Create learner account</Link>
+                    <Link to="/signup" className="font-medium text-foreground underline underline-offset-4">Create new user account</Link>
                     <Link to="/track" className="inline-flex items-center gap-1 font-medium text-foreground hover:underline underline-offset-4">
                       <ShieldCheck className="size-3.5 text-emerald-600" />
                       Parent tracking

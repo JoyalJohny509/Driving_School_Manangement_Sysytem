@@ -29,34 +29,38 @@ export const paymentsApi = {
 
   async getLearnerFeeSummaries(): Promise<LearnerFeeSummary[]> {
     if (!USE_MOCKS) {
-      const res = await apiRequest<BackendListResponse<BackendPayment>>('/payments')
-      const byLearner = new Map<string, LearnerFeeSummary>()
-      for (const row of res.items) {
-        const cur = byLearner.get(row.learner_id) ?? {
-          enrollmentId: row.enrollment_id || row.learner_id,
-          learnerId: row.learner_id,
-          learnerName: row.learner_name || 'Learner',
-          learnerPhone: '',
-          courseName: row.category.replace('_', ' '),
-          totalFee: 0,
-          paidAmount: 0,
-          remainingBalance: 0,
-          installmentCount: 0,
-          paymentStatus: 'paid' as const,
-        }
-        cur.totalFee += row.amount
-        if (row.status === 'paid') cur.paidAmount += row.amount
-        else cur.remainingBalance += row.amount
-        cur.installmentCount += 1
-        cur.paymentStatus =
-          cur.remainingBalance <= 0
+      const [enrollments, payRes] = await Promise.all([
+        officeApi.getEnrollments(),
+        apiRequest<BackendListResponse<BackendPayment>>('/payments'),
+      ])
+      const countByEnrollment = new Map<string, number>()
+      for (const row of payRes.items) {
+        if (!row.enrollment_id) continue
+        countByEnrollment.set(
+          row.enrollment_id,
+          (countByEnrollment.get(row.enrollment_id) ?? 0) + 1
+        )
+      }
+      return enrollments.map((enr) => {
+        const paymentStatus =
+          enr.balance <= 0
             ? 'paid'
-            : cur.paidAmount > 0
+            : enr.paidAmount > 0
               ? 'partial'
               : 'unpaid'
-        byLearner.set(row.learner_id, cur)
-      }
-      return Array.from(byLearner.values())
+        return {
+          enrollmentId: enr.id,
+          learnerId: enr.learnerId,
+          learnerName: enr.learnerName,
+          learnerPhone: enr.learnerPhone,
+          courseName: enr.courseName,
+          totalFee: enr.totalFee,
+          paidAmount: enr.paidAmount,
+          remainingBalance: enr.balance,
+          installmentCount: countByEnrollment.get(enr.id) ?? 0,
+          paymentStatus,
+        }
+      })
     }
     const enrollments = await officeApi.getEnrollments()
     return enrollments.map((enr) => {
