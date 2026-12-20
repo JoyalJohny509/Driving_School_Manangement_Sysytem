@@ -10,6 +10,7 @@ import {
   ShieldAlert,
   X,
 } from 'lucide-react'
+import { PaginationBar, usePagination } from '@/components/shared/PaginationBar'
 import {
   EmptyState,
   ErrorState,
@@ -147,6 +148,7 @@ export function LicenceManagementPage() {
       return matchesSearch && matchesStatus
     })
   }, [enriched, search, statusFilter])
+  const pagination = usePagination(filtered, 10)
 
   const allRtoTests = useMemo(() => {
     return enriched.flatMap(({ record, eligibility }) =>
@@ -334,7 +336,7 @@ export function LicenceManagementPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filtered.map(({ record, eligibility }) => {
+              {pagination.paginatedItems.map(({ record, eligibility }) => {
                 const latestTest = record.rtoTests[0]
                 return (
                   <TableRow key={record.id}>
@@ -462,6 +464,14 @@ export function LicenceManagementPage() {
               })}
             </TableBody>
           </Table>
+              <PaginationBar
+                page={pagination.page}
+                pageSize={pagination.pageSize}
+                totalItems={pagination.totalItems}
+                totalPages={pagination.totalPages}
+                onPageChange={pagination.setPage}
+                onPageSizeChange={pagination.setPageSize}
+              />
         </Card>
       )}
 

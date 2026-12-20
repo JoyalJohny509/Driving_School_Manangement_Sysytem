@@ -52,6 +52,23 @@ interface AvailableSlot {
   available_vehicles: SlotVehicle[]
 }
 
+interface LearnerEnrollmentRow {
+  id: string
+  learner_id: string
+  course_id: string
+  course_name: string
+  vehicle_kind: 'car' | 'scooter' | string
+  total_lessons: number
+  lessons_remaining: number
+  status: string
+  enrolled_at: string
+}
+
+interface EnrollmentsListResponse {
+  items: LearnerEnrollmentRow[]
+  count: number
+}
+
 interface SlotsResponse {
   date: string
   vehicle_kind: 'car' | 'scooter'
@@ -96,13 +113,57 @@ export function LearnerLessonsPage() {
   const [bookingError, setBookingError] = useState<string | null>(null)
   const [bookingSuccess, setBookingSuccess] = useState<string | null>(null)
   const [cancelError, setCancelError] = useState<string | null>(null)
+  const [selectedEnrollmentId, setSelectedEnrollmentId] = useState<string>('')
 
-  const enrollment = dashboard?.enrollment ?? null
-  const totalLessons = dashboard?.learner?.totalLessons ?? enrollment?.includedLessons ?? 0
-  const completedLessons = dashboard?.learner?.completedLessons ?? 0
-  const remainingLessons = Math.max(0, totalLessons - completedLessons)
+  const enrollmentsQuery = useQuery({
+    queryKey: ['learner-portal', 'enrollments', user.id],
+    queryFn: () =>
+      apiRequest<EnrollmentsListResponse>(
+        `/enrollments?learner_id=${encodeURIComponent(user.id)}`
+      ),
+    enabled: Boolean(user.id),
+  })
+
+  const activeEnrollments = useMemo(() => {
+    const fromApi = (enrollmentsQuery.data?.items ?? []).filter(
+      (e) => e.status === 'active'
+    )
+    if (fromApi.length > 0) return fromApi
+    const dash = dashboard?.enrollment
+    if (dash && dash.status === 'active') {
+      return [
+        {
+          id: dash.id,
+          learner_id: user.id,
+          course_id: dash.courseId,
+          course_name: dash.courseName,
+          vehicle_kind: dash.vehicleType === 'two-wheeler' ? 'scooter' : 'car',
+          total_lessons: dashboard?.learner?.totalLessons ?? dash.includedLessons,
+          lessons_remaining: Math.max(
+            0,
+            (dashboard?.learner?.totalLessons ?? dash.includedLessons) -
+              (dashboard?.learner?.completedLessons ?? 0)
+          ),
+          status: dash.status,
+          enrolled_at: '',
+        },
+      ]
+    }
+    return []
+  }, [enrollmentsQuery.data, dashboard?.enrollment, dashboard?.learner, user.id])
+
+  const activeEnrollment = useMemo(() => {
+    if (selectedEnrollmentId) {
+      const match = activeEnrollments.find((e) => e.id === selectedEnrollmentId)
+      if (match) return match
+    }
+    return activeEnrollments[0] ?? null
+  }, [activeEnrollments, selectedEnrollmentId])
+
+  const totalLessons = activeEnrollment?.total_lessons ?? 0
+  const remainingLessons = activeEnrollment?.lessons_remaining ?? 0
   const vehicleKind: 'car' | 'scooter' =
-    enrollment?.vehicleType === 'two-wheeler' ? 'scooter' : 'car'
+    activeEnrollment?.vehicle_kind === 'scooter' ? 'scooter' : 'car'
   const durationMinutes = vehicleKind === 'scooter' ? 30 : 45
 
   const slotsQuery = useQuery({
@@ -119,7 +180,7 @@ export function LearnerLessonsPage() {
       apiRequest<SlotsResponse>(
         `/slots?date=${encodeURIComponent(selectedDate)}&vehicle_kind=${vehicleKind}&woman_instructor=${womanOnly}&home_pickup=${homePickup}`
       ),
-    enabled: Boolean(user.id && enrollment && enrollment.status === 'active'),
+    enabled: Boolean(user.id && activeEnrollment),
   })
 
   const slots = useMemo(() => slotsQuery.data?.slots ?? [], [slotsQuery.data])
@@ -145,7 +206,7 @@ export function LearnerLessonsPage() {
       apiRequest('/lessons', {
         method: 'POST',
         body: {
-          enrollment_id: enrollment?.id,
+          enrollment_id: activeEnrollment?.id,
           learner_id: user.id,
           instructor_id: effectiveInstructorId,
           vehicle_id: effectiveVehicleId,
@@ -164,6 +225,7 @@ export function LearnerLessonsPage() {
       setSelectedVehicleId('')
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: learnerKeys.dashboard(user.id) }),
+        queryClient.invalidateQueries({ queryKey: ['learner-portal', 'enrollments', user.id] }),
         slotsQuery.refetch(),
       ])
     },
@@ -192,6 +254,7 @@ export function LearnerLessonsPage() {
       setCancelError(null)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: learnerKeys.dashboard(user.id) }),
+        queryClient.invalidateQueries({ queryKey: ['learner-portal', 'enrollments', user.id] }),
         slotsQuery.refetch(),
       ])
     },
@@ -231,7 +294,7 @@ export function LearnerLessonsPage() {
             Book open IST slots directly for your account (06:00–20:00 IST).
           </p>
         </div>
-        {enrollment && (
+        {activeEnrollment && (
           <div className="flex flex-wrap items-center gap-2">
             <Badge
               variant={remainingLessons > 0 ? 'success' : 'warning'}
@@ -246,7 +309,7 @@ export function LearnerLessonsPage() {
         )}
       </div>
 
-      {!enrollment || enrollment.status !== 'active' ? (
+      {!activeEnrollment ? (
         <EmptyState
           title="No active course enrollment yet"
           description="No active course enrollment yet — contact the office to enroll."
@@ -260,7 +323,7 @@ export function LearnerLessonsPage() {
                   Pick an Available Slot
                 </CardTitle>
                 <CardDescription>
-                  Course: {enrollment.courseName} · {durationMinutes} min per session
+                  Course: {activeEnrollment.course_name} · {durationMinutes} min per session
                 </CardDescription>
               </div>
               <Button
@@ -277,6 +340,35 @@ export function LearnerLessonsPage() {
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
+            {activeEnrollments.length > 1 && (
+              <div className="space-y-1.5">
+                <Label>Select Enrolled Course</Label>
+                <div className="flex flex-wrap gap-2">
+                  {activeEnrollments.map((enr) => {
+                    const isSelected = enr.id === activeEnrollment.id
+                    const kindLabel = enr.vehicle_kind === 'scooter' ? 'Scooter' : 'Car'
+                    return (
+                      <Button
+                        key={enr.id}
+                        type="button"
+                        size="sm"
+                        variant={isSelected ? 'default' : 'outline'}
+                        onClick={() => {
+                          setSelectedEnrollmentId(enr.id)
+                          setSelectedSlotStart('')
+                          setSelectedInstructorId('')
+                          setSelectedVehicleId('')
+                          setBookingError(null)
+                          setBookingSuccess(null)
+                        }}
+                      >
+                        {enr.course_name} ({kindLabel} {'\u00b7'} {enr.lessons_remaining}/{enr.total_lessons} left)
+                      </Button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
             <div className="flex flex-wrap items-end gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="lb-date">Date (IST)</Label>

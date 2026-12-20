@@ -1,3 +1,4 @@
+import { useRole } from '@/context/RoleContext'
 import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { CheckCircle2, FileCheck2, IndianRupee, ShieldAlert } from 'lucide-react'
@@ -28,6 +29,8 @@ export function LearnerSelfProfilePage() {
   const { data, isLoading, isError, error, refetch } = useLearnerDashboard()
   const updateProfile = useUpdateLearnerProfile()
   const [savedBanner, setSavedBanner] = useState(false)
+  const { user } = useRole()
+  const [copiedCode, setCopiedCode] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
 
   const {
@@ -102,6 +105,37 @@ export function LearnerSelfProfilePage() {
           Scoped to {learner.id}
         </Badge>
       </div>
+
+            {user.progressCode && (
+        <Card>
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
+            <div>
+              <p className="text-sm font-semibold">Parent Progress Tracking Code</p>
+              <p className="text-xs text-muted-foreground">
+                Share this code and the last 4 digits of your guardian phone number at{' '}
+                <span className="font-mono">/track</span>.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="px-3 py-1 font-mono text-sm">
+                {user.progressCode}
+              </Badge>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(user.progressCode ?? '')
+                  setCopiedCode(true)
+                  window.setTimeout(() => setCopiedCode(false), 2000)
+                }}
+              >
+                {copiedCode ? 'Copied' : 'Copy Code'}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Editable Permitted Profile Details */}

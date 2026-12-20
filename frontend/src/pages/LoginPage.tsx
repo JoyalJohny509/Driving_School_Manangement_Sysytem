@@ -1,6 +1,6 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
-import { AlertCircle, ArrowRight, Eye, EyeOff, KeyRound, Moon, ShieldCheck, Sun, Sunrise, UserCheck } from 'lucide-react'
+import { AlertCircle, ArrowRight, Eye, EyeOff, KeyRound, ShieldCheck, UserCheck } from 'lucide-react'
 import type { TimeOfDayPreset } from '@/components/three/BookingStage3D'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -21,6 +21,18 @@ const DEMO_ROLES: Array<{ role: UserRole; email: string }> = [
   { role: 'learner', email: 'learner1@school.local' },
 ]
 
+function getAutoTimeOfDay(): TimeOfDayPreset {
+  const hourStr = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: 'numeric',
+    hour12: false,
+  }).format(new Date())
+  const hour = Number.parseInt(hourStr, 10) % 24
+  if (hour >= 5 && hour < 11) return 'morning'
+  if (hour >= 11 && hour < 17) return 'midday'
+  return 'evening'
+}
+
 export function LoginPage() {
   const { isAuthenticated, role, loginAsDemoRole, loginWithCredentials, activateAccount } = useRole()
   const [identifier, setIdentifier] = useState('')
@@ -33,9 +45,14 @@ export function LoginPage() {
   const [activateName, setActivateName] = useState('')
   const [activateEmail, setActivateEmail] = useState('')
   const [activatePassword, setActivatePassword] = useState('')
-  const [vehicleType, setVehicleType] = useState<'car' | 'scooter'>('car')
-  const [timeOfDay, setTimeOfDay] = useState<TimeOfDayPreset>('midday')
-  const [homePickup, setHomePickup] = useState(true)
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDayPreset>(getAutoTimeOfDay)
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setTimeOfDay(getAutoTimeOfDay())
+    }, 60_000)
+    return () => window.clearInterval(id)
+  }, [])
 
   if (isAuthenticated) {
     return <Navigate to={ROLE_CONFIG[role].basePath} replace />
@@ -214,35 +231,9 @@ export function LoginPage() {
           </Card>
         </div>
 
-        <div className="space-y-3 lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex rounded-full border bg-card p-1">
-              {(['car', 'scooter'] as const).map((type) => (
-                <button key={type} type="button" onClick={() => setVehicleType(type)} className={`rounded-full px-4 py-1 text-xs font-semibold capitalize transition-colors ${vehicleType === type ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
-                  {type}
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={() => setHomePickup((v) => !v)} className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${homePickup ? 'border-accent-blue bg-accent-blue text-white' : 'border-border bg-card text-muted-foreground hover:text-foreground'}`}>
-                Home Pick-up
-              </button>
-              <div className="inline-flex rounded-full border bg-card p-1">
-                {([
-                  { id: 'morning', label: '7 AM', icon: Sunrise },
-                  { id: 'midday', label: 'Midday', icon: Sun },
-                  { id: 'evening', label: '6:30 PM', icon: Moon },
-                ] as const).map(({ id, label, icon: Icon }) => (
-                  <button key={id} type="button" onClick={() => setTimeOfDay(id)} className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition-colors ${timeOfDay === id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
-                    <Icon className="size-3" />
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
+        <div className="lg:col-span-7">
           <Suspense fallback={<Skeleton className="h-[420px] w-full rounded-2xl lg:h-[520px]" />}>
-            <BookingStage3D vehicleType={vehicleType} timeOfDay={timeOfDay} homePickup={homePickup} label={vehicleType === 'car' ? 'KA-01-MN-4100' : 'KA-01-SC-7200'} />
+            <BookingStage3D vehicleType="both" timeOfDay={timeOfDay} hideOverlays />
           </Suspense>
         </div>
       </div>

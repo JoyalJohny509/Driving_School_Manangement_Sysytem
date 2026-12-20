@@ -13,6 +13,7 @@ export const officeKeys = {
   enquiries: () => [...officeKeys.all, 'enquiries'] as const,
   learners: () => [...officeKeys.all, 'learners'] as const,
   learnerDetail: (id: string) => [...officeKeys.learners(), id] as const,
+  courses: () => [...officeKeys.all, 'courses'] as const,
   enrollments: () => [...officeKeys.all, 'enrollments'] as const,
   licences: () => [...officeKeys.all, 'licences'] as const,
 }
@@ -92,6 +93,13 @@ export function useCreateLearner() {
   })
 }
 
+export function useCourses() {
+  return useQuery({
+    queryKey: officeKeys.courses(),
+    queryFn: () => officeApi.getCourses(),
+  })
+}
+
 export function useEnrollments() {
   return useQuery({
     queryKey: officeKeys.enrollments(),
@@ -111,6 +119,7 @@ export function useCreateEnrollment() {
     }) => officeApi.createEnrollment(values, documents),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: officeKeys.enrollments() })
+      void queryClient.invalidateQueries({ queryKey: officeKeys.learners() })
       void queryClient.invalidateQueries({ queryKey: officeKeys.dashboard() })
     },
   })

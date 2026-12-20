@@ -26,6 +26,7 @@ import {
 import type {
   Enrollment,
   EnrollmentDocument,
+  CourseCatalogItem,
   EnrollmentStatus,
 } from '../enrollmentTypes'
 import type { LicenceUpdateValues, RtoBookingValues } from '../licenceSchemas'
@@ -195,7 +196,7 @@ export const officeApi = {
 
   async getLearners(): Promise<Learner[]> {
     if (!USE_MOCKS) {
-      const res = await apiRequest<BackendListResponse<BackendLearner>>('/learners?limit=100')
+      const res = await apiRequest<BackendListResponse<BackendLearner>>('/learners?limit=500')
       return res.items.map(mapBackendLearner)
     }
     await delay()
@@ -423,10 +424,37 @@ export const officeApi = {
     return created
   },
 
+  async getCourses(): Promise<CourseCatalogItem[]> {
+    if (!USE_MOCKS) {
+      const res = await apiRequest<
+        BackendListResponse<{
+          id: string
+          name: string
+          vehicle_kind: string | null
+          total_lessons: number
+          fee_amount: number
+          rto_fee_amount: number
+          extra_lesson_fee: number
+          is_active: boolean
+        }>
+      >('/courses')
+      return res.items.map((c) => ({
+        id: c.id,
+        name: c.name,
+        vehicleType: c.vehicle_kind === 'scooter' ? 'two-wheeler' : 'car',
+        price: Number(c.fee_amount),
+        includedLessons: Number(c.total_lessons),
+        description: `${c.total_lessons} lessons${c.rto_fee_amount > 0 ? ` + \u20b9${Number(c.rto_fee_amount).toLocaleString('en-IN')} RTO fee` : ''}`,
+      }))
+    }
+    await delay()
+    return [...ENROLLMENT_COURSES]
+  },
+
   async getEnrollments(): Promise<Enrollment[]> {
     if (!USE_MOCKS) {
       const res = await apiRequest<BackendListResponse<BackendEnrollment>>(
-        '/enrollments'
+        '/enrollments?limit=500'
       )
       return res.items.map(mapBackendEnrollment)
     }
@@ -439,13 +467,21 @@ export const officeApi = {
     documents: EnrollmentDocument[]
   ): Promise<Enrollment> {
     if (!USE_MOCKS) {
-      return apiRequest<Enrollment>('/office/enrollments', {
+      const created = await apiRequest<BackendEnrollment>('/enrollments', {
         method: 'POST',
         body: {
-          ...values,
-          documents,
+          learner_id: values.learnerId,
+          course_id: values.courseId,
+          pickup_location: values.pickupLocation,
+          preferred_time: values.preferredTime,
+          discount: values.discount,
+          paid_amount: values.paidAmount,
+          payment_mode: values.paymentMode,
+          status: values.status,
+          signature_data_url: values.signatureDataUrl,
         },
       })
+      return mapBackendEnrollment(created)
     }
     await delay()
 
@@ -499,10 +535,14 @@ export const officeApi = {
     status: EnrollmentStatus
   ): Promise<Enrollment> {
     if (!USE_MOCKS) {
-      return apiRequest<Enrollment>(`/office/enrollments/${enrollmentId}`, {
-        method: 'PATCH',
-        body: { status },
-      })
+      const updated = await apiRequest<BackendEnrollment>(
+        `/enrollments/${enrollmentId}`,
+        {
+          method: 'PATCH',
+          body: { status },
+        }
+      )
+      return mapBackendEnrollment(updated)
     }
     await delay(80)
     const existing = enrollmentsStore.find((e) => e.id === enrollmentId)

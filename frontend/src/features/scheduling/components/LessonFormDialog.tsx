@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertTriangle, ShieldAlert } from 'lucide-react'
 import { useForm, useWatch } from 'react-hook-form'
@@ -16,9 +16,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { ENROLLMENT_COURSES } from '@/features/office/enrollmentSchemas'
 import type { Enrollment } from '@/features/office/enrollmentTypes'
-import { useLearners } from '@/features/office/hooks/useOfficeQueries'
+import { useCourses, useLearners } from '@/features/office/hooks/useOfficeQueries'
 import { ApiError } from '@/lib/api/client'
 import {
   useInstructors,
@@ -58,10 +57,12 @@ export function LessonFormDialog({
   onConflictError,
 }: LessonFormDialogProps) {
   const { data: learners = [] } = useLearners()
+  const { data: courses = [] } = useCourses()
   const { data: instructors = [] } = useInstructors()
   const { data: vehicles = [] } = useVehicles()
   const { data: lessons = [] } = useScheduledLessons()
   const saveLesson = useSaveLesson()
+  const [slotHint, setSlotHint] = useState<string | null>(null)
 
   const {
     register,
@@ -76,7 +77,7 @@ export function LessonFormDialog({
       learnerId: '',
       instructorId: '',
       vehicleId: '',
-      courseId: ENROLLMENT_COURSES[0].id,
+      courseId: '',
       lessonType: 'car',
       date: defaultDate,
       startTime: '09:00',
@@ -89,6 +90,7 @@ export function LessonFormDialog({
   useEffect(() => {
     if (!open) return
     saveLesson.reset()
+    setSlotHint(null)
     if (rescheduleLesson) {
       reset({
         learnerId: rescheduleLesson.learnerId,
@@ -140,7 +142,7 @@ export function LessonFormDialog({
         learnerId: learners[0]?.id ?? '',
         instructorId: defaultInstructorId || firstActiveInst?.id || '',
         vehicleId: defaultVehicleId || firstAvailVeh?.id || '',
-        courseId: ENROLLMENT_COURSES[0].id,
+        courseId: courses[0]?.id ?? '',
         lessonType: 'car',
         date: defaultDate,
         startTime: defaultStartTime || '09:00',
@@ -285,7 +287,7 @@ export function LessonFormDialog({
                 aria-invalid={Boolean(errors.courseId)}
                 {...register('courseId')}
               >
-                {ENROLLMENT_COURSES.map((c) => (
+                {courses.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
@@ -443,6 +445,7 @@ export function LessonFormDialog({
                   variant="outline"
                   className="bg-card text-foreground"
                   onClick={() => {
+                    setSlotHint(null)
                     const alt = vehicles.find((v) => {
                       if (v.id === selectedVehicleId) return false
                       if (v.status === 'under_maintenance') return false
@@ -467,7 +470,16 @@ export function LessonFormDialog({
                       )
                       return !test.vehicleConflict
                     })
-                    if (alt) setValue('vehicleId', alt.id)
+                    if (alt) {
+                      setValue('vehicleId', alt.id, {
+                        shouldValidate: true,
+                        shouldDirty: true,
+                      })
+                    } else {
+                      setSlotHint(
+                        'No other available vehicle of this type for this time slot.'
+                      )
+                    }
                   }}
                 >
                   Pick Next Available Vehicle
@@ -478,36 +490,75 @@ export function LessonFormDialog({
                   variant="outline"
                   className="bg-card text-foreground"
                   onClick={() => {
-                    const [h, m] = selectedStartTime.split(':').map(Number)
-                    for (let step = 1; step <= 8; step++) {
-                      const mins = (h || 9) * 60 + (m || 0) + step * 45
-                      if (mins > 19 * 60 + 15) break
-                      const hh = String(Math.floor(mins / 60)).padStart(2, '0')
-                      const mm = String(mins % 60).padStart(2, '0')
-                      const cand = `${hh}:${mm}`
-                      const test = detectSchedulingConflicts(
-                        {
-                          date: selectedDate,
-                          startTime: cand,
-                          durationMinutes: selectedDuration,
-                          instructorId: selectedInstructorId,
-                          vehicleId: selectedVehicleId,
-                          ignoreLessonId: rescheduleLesson?.id,
-                        },
-                        lessons,
-                        instructors,
-                        vehicles
+                    setSlotHint(null)
+                    if (conflicts.availabilityConflict) {
+                      setSlotHint(
+                        'Selected instructor or vehicle is unavailable. Please switch instructor/vehicle first.'
                       )
-                      if (!test.hasConflict) {
-                        setValue('startTime', cand)
-                        break
+                      return
+                    }
+                    const stepMins = Math.max(15, selectedDuration)
+                    const maxStartMins = 20 * 60 - selectedDuration
+                    const parts = selectedStartTime.split(':').map(Number)
+                    const currentStartMins =
+                      (Number.isFinite(parts[0]) ? parts[0] : 9) * 60 +
+                      (Number.isFinite(parts[1]) ? parts[1] : 0)
+                    const baseDate = new Date(`${selectedDate}T00:00:00`)
+
+                    for (let dayOffset = 0; dayOffset <= 7; dayOffset++) {
+                      const d = new Date(baseDate)
+                      d.setDate(baseDate.getDate() + dayOffset)
+                      const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+                      const startMins =
+                        dayOffset === 0 ? currentStartMins + stepMins : 6 * 60
+
+                      for (
+                        let mins = Math.max(6 * 60, startMins);
+                        mins <= maxStartMins;
+                        mins += stepMins
+                      ) {
+                        const hh = String(Math.floor(mins / 60)).padStart(2, '0')
+                        const mm = String(mins % 60).padStart(2, '0')
+                        const cand = `${hh}:${mm}`
+                        const test = detectSchedulingConflicts(
+                          {
+                            date: dateStr,
+                            startTime: cand,
+                            durationMinutes: selectedDuration,
+                            instructorId: selectedInstructorId,
+                            vehicleId: selectedVehicleId,
+                            ignoreLessonId: rescheduleLesson?.id,
+                          },
+                          lessons,
+                          instructors,
+                          vehicles
+                        )
+                        if (!test.hasConflict) {
+                          setValue('date', dateStr, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          })
+                          setValue('startTime', cand, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          })
+                          return
+                        }
                       }
                     }
+                    setSlotHint(
+                      'No free slot found in the next 7 days for this instructor and vehicle.'
+                    )
                   }}
                 >
                   Pick Next Available Slot
                 </Button>
               </div>
+              {slotHint && (
+                <p className="text-[11px] font-medium text-foreground">
+                  {slotHint}
+                </p>
+              )}
             </div>
           )}
 

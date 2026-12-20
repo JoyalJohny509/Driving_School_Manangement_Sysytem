@@ -30,6 +30,7 @@ import {
 import { StatCard } from '@/features/office/components/StatCard'
 import { formatTimeRange } from '@/features/scheduling/utils/conflictDetection'
 import { buildLearnerProgress3DData } from '@/features/office/utils/learnerProgressMapper'
+import { useRole } from '@/context/RoleContext'
 import { useLearnerDashboard } from '../hooks/useLearnerQueries'
 
 const LearnerProgress3D = lazy(
@@ -39,7 +40,9 @@ const LearnerProgress3D = lazy(
 export function LearnerDashboardPage() {
   const { data, isLoading, isError, error, refetch } = useLearnerDashboard()
   const [dismissedIds, setDismissedIds] = useState<string[]>([])
+  const { user } = useRole()
   const [copiedShare, setCopiedShare] = useState(false)
+  const [copiedCode, setCopiedCode] = useState(false)
 
   if (isLoading) {
     return <LoadingState rows={5} />
@@ -148,6 +151,25 @@ export function LearnerDashboardPage() {
               </CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
+              {user.progressCode && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(user.progressCode ?? '')
+                    setCopiedCode(true)
+                    window.setTimeout(() => setCopiedCode(false), 2000)
+                  }}
+                >
+                  {copiedCode ? (
+                    <Check className="size-4 text-status-ready" />
+                  ) : (
+                    <Share2 className="size-4" />
+                  )}
+                  <span className="font-mono">{user.progressCode}</span>
+                  {copiedCode ? ' Copied' : ''}
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="outline"
@@ -166,6 +188,12 @@ export function LearnerDashboardPage() {
                 {copiedShare ? 'Link Copied' : 'Share Progress Link'}
               </Button>
               <Button size="sm" asChild>
+                <Link to="/learner/lessons">
+                  <Calendar className="size-4" />
+                  Schedule Session
+                </Link>
+              </Button>
+              <Button size="sm" variant="outline" asChild>
                 <Link to="/learner/practice-tests">
                   <BookOpen className="size-4" />
                   Take Practice Test

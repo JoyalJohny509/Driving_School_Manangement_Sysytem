@@ -39,12 +39,13 @@ class CanvasErrorBoundary extends React.Component<
 export type TimeOfDayPreset = 'morning' | 'midday' | 'evening'
 
 interface BookingStage3DProps {
-  vehicleType?: 'car' | 'scooter'
+  vehicleType?: 'car' | 'scooter' | 'both'
   timeOfDay?: TimeOfDayPreset
   homePickup?: boolean
   conflict?: boolean
   label?: string
   compact?: boolean
+  hideOverlays?: boolean
   className?: string
 }
 
@@ -146,7 +147,7 @@ function TurntableGroup({
   const ref = useRef<Group>(null)
   useFrame((_, delta) => {
     if (ref.current && spin) {
-      ref.current.rotation.y += delta * 0.3
+      ref.current.rotation.y += delta * 0.22
     }
   })
   return <group ref={ref}>{children}</group>
@@ -159,6 +160,7 @@ export function BookingStage3D({
   conflict = false,
   label,
   compact = false,
+  hideOverlays = false,
   className,
 }: BookingStage3DProps) {
   const tokens = useVehicleThemeTokens()
@@ -174,7 +176,7 @@ export function BookingStage3D({
       )}
     >
       {/* Overlay status pills */}
-      <div className="pointer-events-none absolute top-3 left-3 z-10 flex flex-wrap items-center gap-2">
+      {!hideOverlays && <div className="pointer-events-none absolute top-3 left-3 z-10 flex flex-wrap items-center gap-2">
         <Badge
           variant={
             conflict ? 'destructive' : isEvening ? 'default' : 'secondary'
@@ -213,18 +215,18 @@ export function BookingStage3D({
             {label}
           </Badge>
         )}
-      </div>
+      </div>}
 
       {/* Bottom hint */}
-      <div className="pointer-events-none absolute right-3 bottom-3 z-10 rounded-full bg-card/85 px-2.5 py-1 text-[11px] font-medium text-muted-foreground backdrop-blur-xs">
-        Click vehicle to bounce &amp; flash · Drag to orbit
-      </div>
+      {!hideOverlays && <div className="pointer-events-none absolute right-3 bottom-3 z-10 rounded-full bg-card/85 px-2.5 py-1 text-[11px] font-medium text-muted-foreground backdrop-blur-xs">
+        Click vehicle to bounce &amp; flash {'\u00b7'} Drag to orbit
+      </div>}
 
       <div className="min-h-0 flex-1">
         <CanvasErrorBoundary fallbackLabel="3D vehicle preview unavailable on this device">
           <Canvas
             gl={{ alpha: true, antialias: true }}
-            camera={{ position: [3.4, 2.0, 3.8], fov: 35 }}
+            camera={{ position: vehicleType === 'both' ? [0.2, 2.35, 6.2] : [3.4, 2.0, 3.8], fov: 35 }}
           >
             <ambientLight intensity={preset.ambient} />
             <hemisphereLight args={['#F8FAFC', '#CBD5E1', 0.65]} />
@@ -235,8 +237,33 @@ export function BookingStage3D({
             />
             <directionalLight position={[-3, 4, -3]} intensity={0.4} />
 
-            <TurntableGroup spin={false}>
-              {vehicleType === 'scooter' ? (
+            <TurntableGroup spin={vehicleType === 'both'}>
+              {vehicleType === 'both' ? (
+                <group>
+                  <group position={[-0.95, 0, 0]} scale={0.88}>
+                    <ProceduralCar
+                      tokens={tokens}
+                      bodyColor={isEvening ? '#CBD5E1' : '#FFFFFF'}
+                      accentColor={conflict ? tokens.statusConflict : tokens.accentBlue}
+                      lightsOn={preset.lightsOn}
+                      hazardMode={conflict ? 'red' : 'off'}
+                      shake={conflict}
+                      spinWheels={false}
+                    />
+                  </group>
+                  <group position={[1.45, 0, 0.25]} scale={0.98}>
+                    <ProceduralScooter
+                      tokens={tokens}
+                      bodyColor={isEvening ? '#94A3B8' : '#CBD5E1'}
+                      accentColor={conflict ? tokens.statusConflict : tokens.accentBlue}
+                      lightsOn={preset.lightsOn}
+                      hazardMode={conflict ? 'red' : 'off'}
+                      shake={conflict}
+                      spinWheels={false}
+                    />
+                  </group>
+                </group>
+              ) : vehicleType === 'scooter' ? (
                 <ProceduralScooter
                   tokens={tokens}
                   bodyColor={isEvening ? '#94A3B8' : '#CBD5E1'}

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, Plus, Search } from 'lucide-react'
+import { PaginationBar, usePagination } from '@/components/shared/PaginationBar'
 import {
   EmptyState,
   ErrorState,
@@ -63,6 +64,7 @@ export function EnquiriesPage() {
       return matchesSearch && matchesStatus && matchesSource && matchesVehicle
     })
   }, [enquiries, search, statusFilter, sourceFilter, vehicleFilter])
+  const pagination = usePagination(filtered, 10)
 
   if (isLoading) {
     return <LoadingState rows={5} />
@@ -185,7 +187,7 @@ export function EnquiriesPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filtered.map((enq) => (
+              {pagination.paginatedItems.map((enq) => (
                 <TableRow key={enq.id}>
                   <TableCell>
                     <div className="space-y-0.5">
@@ -293,6 +295,14 @@ export function EnquiriesPage() {
               ))}
             </TableBody>
           </Table>
+              <PaginationBar
+                page={pagination.page}
+                pageSize={pagination.pageSize}
+                totalItems={pagination.totalItems}
+                totalPages={pagination.totalPages}
+                onPageChange={pagination.setPage}
+                onPageSizeChange={pagination.setPageSize}
+              />
         </Card>
       )}
 

@@ -96,7 +96,7 @@ export function InstructorNotesPage() {
       await queueOfflineNote({
         clientMutationId,
         lessonId: values.lessonId,
-        learnerId: lesson?.learnerId ?? 'LRN-2001',
+        learnerId: lesson?.learnerId ?? '',
         notes: formattedNotes,
         skillRatings,
       })
@@ -111,7 +111,7 @@ export function InstructorNotesPage() {
     await apiClient.post(
       `/instructor/lessons/${values.lessonId}/notes`,
       {
-        learner_id: lesson?.learnerId ?? 'LRN-2001',
+        learner_id: lesson?.learnerId ?? '',
         notes: formattedNotes,
         skill_ratings: skillRatings,
         client_mutation_id: clientMutationId,

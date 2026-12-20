@@ -18,6 +18,8 @@ export type VignetteCourseKey =
 
 interface CourseVignette3DProps {
   courseId: VignetteCourseKey
+  vehicleType?: 'car' | 'two-wheeler'
+  courseName?: string
   className?: string
 }
 
@@ -65,13 +67,24 @@ function PickupPin({ color }: { color: string }) {
 
 export function CourseVignette3D({
   courseId,
+  vehicleType,
+  courseName,
   className,
 }: CourseVignette3DProps) {
   const tokens = useVehicleThemeTokens()
 
-  const isScooter = courseId === 'CRS-2W-8'
-  const isCarLicence = courseId === 'CRS-CAR-10'
-  const isRefresher = courseId === 'CRS-2W-10'
+  const lowerName = (courseName ?? '').toLowerCase()
+  const isScooter =
+    courseId === 'CRS-2W-8' ||
+    vehicleType === 'two-wheeler' ||
+    lowerName.includes('scooter') ||
+    lowerName.includes('two-wheeler')
+  const isCarLicence =
+    courseId === 'CRS-CAR-10' ||
+    lowerName.includes('licence') ||
+    lowerName.includes('rto')
+  const isRefresher =
+    courseId === 'CRS-2W-10' || lowerName.includes('refresher')
   const isCarLearner = !isScooter && !isCarLicence && !isRefresher
 
   return (

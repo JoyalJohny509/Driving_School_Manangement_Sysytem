@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Eye, PenTool, Plus, Search } from 'lucide-react'
+import { PaginationBar, usePagination } from '@/components/shared/PaginationBar'
 import {
   EmptyState,
   ErrorState,
@@ -22,14 +23,14 @@ import {
 import { EnrollmentDetailDialog } from '../components/EnrollmentDetailDialog'
 import { EnrollmentFormDialog } from '../components/EnrollmentFormDialog'
 import { EnrollmentStatusBadge } from '../components/StatusBadges'
-import { ENROLLMENT_COURSES } from '../enrollmentSchemas'
 import type { EnrollmentStatus } from '../enrollmentTypes'
-import { useEnrollments } from '../hooks/useOfficeQueries'
+import { useCourses, useEnrollments } from '../hooks/useOfficeQueries'
 
 export function EnrollmentsPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { data: enrollments, isLoading, isError, refetch } = useEnrollments()
+  const { data: courses = [] } = useCourses()
 
   const [search, setSearch] = useState('')
   const [courseFilter, setCourseFilter] = useState<string>('all')
@@ -80,6 +81,7 @@ export function EnrollmentsPage() {
       return matchesSearch && matchesCourse && matchesStatus
     })
   }, [enrollments, search, courseFilter, statusFilter])
+  const pagination = usePagination(filtered, 10)
 
   const selectedEnrollment = useMemo(
     () => enrollments?.find((e) => e.id === selectedId) ?? null,
@@ -138,7 +140,7 @@ export function EnrollmentsPage() {
             aria-label="Filter by course"
           >
             <option value="all">All Courses</option>
-            {ENROLLMENT_COURSES.map((course) => (
+            {courses.map((course) => (
               <option key={course.id} value={course.id}>
                 {course.name}
               </option>
@@ -192,7 +194,7 @@ export function EnrollmentsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filtered.map((item) => (
+              {pagination.paginatedItems.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell>
                     <div className="space-y-0.5">
@@ -255,6 +257,14 @@ export function EnrollmentsPage() {
               ))}
             </TableBody>
           </Table>
+              <PaginationBar
+                page={pagination.page}
+                pageSize={pagination.pageSize}
+                totalItems={pagination.totalItems}
+                totalPages={pagination.totalPages}
+                onPageChange={pagination.setPage}
+                onPageSizeChange={pagination.setPageSize}
+              />
         </Card>
       )}
 
