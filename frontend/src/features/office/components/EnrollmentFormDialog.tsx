@@ -24,7 +24,7 @@ import {
   type EnrollmentFormValues,
 } from '../enrollmentSchemas'
 import type { Enrollment, EnrollmentDocument } from '../enrollmentTypes'
-import { useCreateEnrollment, useLearners } from '../hooks/useOfficeQueries'
+import { useCourses, useCreateEnrollment, useLearners } from '../hooks/useOfficeQueries'
 import { DocumentUploadSection } from './DocumentUploadSection'
 import { SignaturePadSection } from './SignaturePadSection'
 
@@ -46,6 +46,8 @@ export function EnrollmentFormDialog({
   onCreated,
 }: EnrollmentFormDialogProps) {
   const { data: learners = [] } = useLearners()
+  const { data: coursesData = [] } = useCourses()
+  const courses = coursesData.length > 0 ? coursesData : ENROLLMENT_COURSES
   const createEnrollment = useCreateEnrollment()
   const [documents, setDocuments] = useState<EnrollmentDocument[]>([])
 
@@ -78,8 +80,7 @@ export function EnrollmentFormDialog({
   const signatureDataUrl = useWatch({ control, name: 'signatureDataUrl' })
 
   const selectedCourse =
-    ENROLLMENT_COURSES.find((c) => c.id === selectedCourseId) ??
-    ENROLLMENT_COURSES[0]
+    courses.find((c) => c.id === selectedCourseId) ?? courses[0]
 
   const totalFee = Math.max(
     0,
@@ -91,6 +92,14 @@ export function EnrollmentFormDialog({
     if (!open || !defaultLearnerId) return
     setValue('learnerId', defaultLearnerId, { shouldValidate: true })
   }, [open, defaultLearnerId, setValue])
+
+  useEffect(() => {
+    if (!open || coursesData.length === 0) return
+    const exists = coursesData.some((c) => c.id === selectedCourseId)
+    if (!exists) {
+      setValue('courseId', coursesData[0].id, { shouldValidate: true })
+    }
+  }, [open, coursesData, selectedCourseId, setValue])
 
   useEffect(() => {
     if (!selectedLearnerId) return
@@ -158,7 +167,7 @@ export function EnrollmentFormDialog({
                 aria-invalid={Boolean(errors.courseId)}
                 {...register('courseId')}
               >
-                {ENROLLMENT_COURSES.map((course) => (
+                {courses.map((course) => (
                   <option key={course.id} value={course.id}>
                     {course.name} — ₹{course.price.toLocaleString('en-IN')}
                   </option>
@@ -199,7 +208,7 @@ export function EnrollmentFormDialog({
               <Suspense
                 fallback={<Skeleton className="h-[210px] w-full rounded-lg" />}
               >
-                <CourseVignette3D courseId={selectedCourse.id} />
+                <CourseVignette3D courseId={selectedCourse.id} vehicleType={selectedCourse.vehicleType} courseName={selectedCourse.name} />
               </Suspense>
             </div>
           </div>

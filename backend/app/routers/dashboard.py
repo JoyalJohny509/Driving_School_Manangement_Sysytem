@@ -1,8 +1,11 @@
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -659,11 +662,21 @@ async def list_courses(
 @router.get("/enrollments")
 async def list_enrollments(
     learner_id: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
     _: dict = Depends(get_current_user),
 ):
     where = "WHERE e.learner_id = :learner_id" if learner_id else ""
-    params = {"learner_id": learner_id} if learner_id else {}
+    params: dict = {"limit": limit, "offset": offset}
+    if learner_id:
+        params["learner_id"] = learner_id
+    total = (
+        await db.execute(
+            text(f"SELECT COUNT(*) FROM enrollments e {where}"),
+            {"learner_id": learner_id} if learner_id else {},
+        )
+    ).scalar_one()
     rows = (
         await db.execute(
             text(
@@ -681,7 +694,7 @@ async def list_enrollments(
                 JOIN courses c ON c.id = e.course_id
                 {where}
                 ORDER BY e.enrolled_at DESC
-                LIMIT 200
+                LIMIT :limit OFFSET :offset
                 """
             ),
             params,
@@ -707,7 +720,188 @@ async def list_enrollments(
         }
         for r in rows
     ]
-    return {"items": items, "count": len(items)}
+    return {"items": items, "count": len(items), "total": int(total), "limit": limit, "offset": offset}
+
+
+class EnrollmentCreateIn(BaseModel):
+    learner_id: UUID
+    course_id: UUID
+    pickup_location: str | None = None
+    preferred_time: str | None = None
+    discount: float = Field(default=0, ge=0)
+    paid_amount: float = Field(default=0, ge=0)
+    payment_mode: str = "upi"
+    status: str = "active"
+    signature_data_url: str | None = None
+
+
+class EnrollmentStatusUpdateIn(BaseModel):
+    status: str
+
+
+def _normalize_enrollment_status(raw: str) -> str:
+    allowed = {"active", "completed", "cancelled", "paused"}
+    if raw in allowed:
+        return raw
+    if raw in {"draft", "pending_documents", "pending_payment"}:
+        return "paused"
+    raise AppError(400, "invalid_status", f"Unsupported enrollment status: {raw}")
+
+
+def _normalize_payment_mode(raw: str) -> str:
+    if raw in {"cash", "card", "upi"}:
+        return raw
+    return "upi"
+
+
+async def _fetch_enrollment_row(db: AsyncSession, enrollment_id: str) -> dict | None:
+    r = (
+        await db.execute(
+            text(
+                """
+                SELECT
+                    e.id, e.learner_id, u.full_name AS learner_name, u.phone AS learner_phone,
+                    lp.address AS pickup_address,
+                    e.course_id, c.name AS course_name, c.vehicle_kind,
+                    c.fee_amount, c.rto_fee_amount,
+                    e.total_lessons, e.lessons_remaining, e.status, e.enrolled_at,
+                    COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.enrollment_id = e.id AND p.status = 'paid'), 0) AS paid_amount
+                FROM enrollments e
+                JOIN learner_profiles lp ON lp.user_id = e.learner_id
+                JOIN users u ON u.id = lp.user_id
+                JOIN courses c ON c.id = e.course_id
+                WHERE e.id = :enrollment_id
+                """
+            ),
+            {"enrollment_id": enrollment_id},
+        )
+    ).mappings().first()
+    if not r:
+        return None
+    return {
+        "id": str(r["id"]),
+        "learner_id": str(r["learner_id"]),
+        "learner_name": r["learner_name"],
+        "learner_phone": r["learner_phone"],
+        "pickup_address": r["pickup_address"] or "Main Centre",
+        "course_id": str(r["course_id"]),
+        "course_name": r["course_name"],
+        "vehicle_kind": str(r["vehicle_kind"]),
+        "fee_amount": float(r["fee_amount"]),
+        "rto_fee_amount": float(r["rto_fee_amount"]),
+        "total_lessons": int(r["total_lessons"]),
+        "lessons_remaining": int(r["lessons_remaining"]),
+        "paid_amount": float(r["paid_amount"]),
+        "status": str(r["status"]),
+        "enrolled_at": r["enrolled_at"].isoformat(),
+    }
+
+
+@router.post("/enrollments", status_code=201)
+async def create_enrollment(
+    payload: EnrollmentCreateIn,
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_roles("owner", "office")),
+):
+    learner = (
+        await db.execute(
+            text("SELECT user_id FROM learner_profiles WHERE user_id = :lid"),
+            {"lid": str(payload.learner_id)},
+        )
+    ).mappings().first()
+    if not learner:
+        raise AppError(404, "learner_not_found", "Selected learner not found")
+
+    course = (
+        await db.execute(
+            text(
+                """
+                SELECT id, total_lessons, fee_amount, rto_fee_amount
+                FROM courses
+                WHERE id = :cid AND is_active = true
+                """
+            ),
+            {"cid": str(payload.course_id)},
+        )
+    ).mappings().first()
+    if not course:
+        raise AppError(404, "course_not_found", "Selected course not found")
+
+    db_status = _normalize_enrollment_status(payload.status)
+    total_lessons = int(course["total_lessons"])
+
+    created = (
+        await db.execute(
+            text(
+                """
+                INSERT INTO enrollments (learner_id, course_id, total_lessons, lessons_remaining, signature_path, status)
+                VALUES (:learner_id, :course_id, :total_lessons, :lessons_remaining, :signature_path, :status)
+                RETURNING id
+                """
+            ),
+            {
+                "learner_id": str(payload.learner_id),
+                "course_id": str(payload.course_id),
+                "total_lessons": total_lessons,
+                "lessons_remaining": total_lessons,
+                "signature_path": "signed-data-url" if payload.signature_data_url else None,
+                "status": db_status,
+            },
+        )
+    ).mappings().first()
+    enrollment_id = str(created["id"])
+
+    if payload.pickup_location and payload.pickup_location.strip():
+        await db.execute(
+            text("UPDATE learner_profiles SET address = :addr WHERE user_id = :lid"),
+            {"addr": payload.pickup_location.strip(), "lid": str(payload.learner_id)},
+        )
+
+    if payload.paid_amount and payload.paid_amount > 0:
+        await db.execute(
+            text(
+                """
+                INSERT INTO payments (enrollment_id, learner_id, amount, category, mode, status)
+                VALUES (:enrollment_id, :learner_id, :amount, 'course_fee', CAST(:mode AS payment_mode), 'paid')
+                """
+            ),
+            {
+                "enrollment_id": enrollment_id,
+                "learner_id": str(payload.learner_id),
+                "amount": Decimal(str(round(payload.paid_amount, 2))),
+                "mode": _normalize_payment_mode(payload.payment_mode),
+            },
+        )
+
+    await db.commit()
+    return await _fetch_enrollment_row(db, enrollment_id)
+
+
+@router.patch("/enrollments/{enrollment_id}")
+async def update_enrollment_status(
+    enrollment_id: UUID,
+    payload: EnrollmentStatusUpdateIn,
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_roles("owner", "office")),
+):
+    db_status = _normalize_enrollment_status(payload.status)
+    updated = (
+        await db.execute(
+            text(
+                """
+                UPDATE enrollments
+                SET status = :status
+                WHERE id = :enrollment_id
+                RETURNING id
+                """
+            ),
+            {"status": db_status, "enrollment_id": str(enrollment_id)},
+        )
+    ).mappings().first()
+    if not updated:
+        raise AppError(404, "enrollment_not_found", "Enrollment not found")
+    await db.commit()
+    return await _fetch_enrollment_row(db, str(enrollment_id))
 
 
 @router.get("/owner/analytics")

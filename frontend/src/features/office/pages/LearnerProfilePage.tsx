@@ -334,6 +334,27 @@ export function LearnerProfilePage() {
                 {learner.guardianPhone ?? learner.emergencyContact}
               </span>
             </div>
+            {learner.progressCode && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Parent Code</span>
+                <div className="flex items-center gap-1.5">
+                  <Badge variant="outline" className="font-mono text-xs">
+                    {learner.progressCode}
+                  </Badge>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-2 text-xs"
+                    onClick={() =>
+                      void navigator.clipboard?.writeText(learner.progressCode ?? '')
+                    }
+                  >
+                    Copy
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

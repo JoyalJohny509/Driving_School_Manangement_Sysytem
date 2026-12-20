@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowRight, Plus, Search } from 'lucide-react'
+import { PaginationBar, usePagination } from '@/components/shared/PaginationBar'
 import {
   EmptyState,
   ErrorState,
@@ -89,6 +90,7 @@ export function LearnersPage() {
       return matchesSearch && matchesStatus && matchesVehicle
     })
   }, [learners, search, statusFilter, vehicleFilter])
+  const pagination = usePagination(filtered, 10)
 
   if (isLoading) {
     return <LoadingState rows={5} />
@@ -188,7 +190,7 @@ export function LearnersPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filtered.map((learner) => {
+              {pagination.paginatedItems.map((learner) => {
                 const progressPct = Math.round(
                   (learner.completedLessons / learner.totalLessons) * 100
                 )
@@ -277,6 +279,14 @@ export function LearnersPage() {
               })}
             </TableBody>
           </Table>
+              <PaginationBar
+                page={pagination.page}
+                pageSize={pagination.pageSize}
+                totalItems={pagination.totalItems}
+                totalPages={pagination.totalPages}
+                onPageChange={pagination.setPage}
+                onPageSizeChange={pagination.setPageSize}
+              />
         </Card>
       )}
 

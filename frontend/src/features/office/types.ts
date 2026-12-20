@@ -55,6 +55,7 @@ export interface Learner {
   address: string
   emergencyContact: string
   guardianPhone?: string
+  progressCode?: string | null
   vehiclePreference: VehiclePreference
   needsWomanInstructor: boolean
   licenceStatus: LearnerLicenceStatus

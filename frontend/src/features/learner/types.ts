@@ -65,14 +65,12 @@ export interface LearnerAnnouncement {
 }
 
 export interface LearnerSkillArea {
-  area:
-    | 'Vehicle control'
-    | 'Parking'
-    | 'Road awareness'
-    | 'Traffic rules'
-    | 'Driving confidence'
+  area?: string
+  name?: string
   score: number // out of 5
-  tip: string
+  tip?: string
+  feedback?: string
+  status?: string
 }
 
 export interface LearnerDashboardData {

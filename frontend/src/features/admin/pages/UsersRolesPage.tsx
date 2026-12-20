@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { PaginationBar, usePagination } from '@/components/shared/PaginationBar'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { createAdminUser, listAdminUsers, updateAdminUserRoles, updateAdminUserStatus, type AdminUserItem } from '@/features/admin/api/adminApi'
 import { ApiError } from '@/lib/api/client'
@@ -95,6 +96,7 @@ export function UsersRolesPage() {
   }
 
   const users = usersQuery.data?.items ?? []
+  const pagination = usePagination(users, 10)
 
   return (
     <div className="space-y-6">
@@ -154,7 +156,7 @@ export function UsersRolesPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {users.map((u) => (
+                  {pagination.paginatedItems.map((u) => (
                     <TableRow key={u.id}>
                       <TableCell>
                         <p className="flex items-center gap-1.5 font-medium">{u.full_name}{u.is_admin && <ShieldCheck className="size-3.5 text-zinc-900" />}</p>
@@ -177,6 +179,14 @@ export function UsersRolesPage() {
                   ))}
                 </TableBody>
               </Table>
+              <PaginationBar
+                page={pagination.page}
+                pageSize={pagination.pageSize}
+                totalItems={pagination.totalItems}
+                totalPages={pagination.totalPages}
+                onPageChange={pagination.setPage}
+                onPageSizeChange={pagination.setPageSize}
+              />
             </div>
           )}
         </CardContent>

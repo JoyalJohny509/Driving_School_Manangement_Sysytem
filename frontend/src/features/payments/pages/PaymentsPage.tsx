@@ -9,6 +9,7 @@ import {
   Plus,
   Search,
 } from 'lucide-react'
+import { PaginationBar, usePagination } from '@/components/shared/PaginationBar'
 import {
   EmptyState,
   ErrorState,
@@ -128,6 +129,7 @@ export function PaymentsPage() {
       return matchesSearch && matchesDate && matchesMode && matchesStatus
     })
   }, [payments, search, dateFilter, modeFilter, statusFilter])
+  const pagination = usePagination(filteredPayments, 10)
 
   if (paymentsLoading || summariesLoading) {
     return <LoadingState rows={5} />
@@ -377,7 +379,7 @@ export function PaymentsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredPayments.map((tx) => (
+                {pagination.paginatedItems.map((tx) => (
                   <TableRow key={tx.id}>
                     <TableCell>
                       <div className="space-y-0.5">
@@ -441,6 +443,14 @@ export function PaymentsPage() {
                 ))}
               </TableBody>
             </Table>
+              <PaginationBar
+                page={pagination.page}
+                pageSize={pagination.pageSize}
+                totalItems={pagination.totalItems}
+                totalPages={pagination.totalPages}
+                onPageChange={pagination.setPage}
+                onPageSizeChange={pagination.setPageSize}
+              />
           </Card>
         )}
       </div>

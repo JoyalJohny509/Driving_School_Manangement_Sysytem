@@ -87,6 +87,8 @@ export interface BackendLearner {
   dob: string | null
   gender: string | null
   docs_complete: boolean
+  guardian_phone?: string | null
+  progress_code?: string | null
   created_at: string
 }
 
@@ -110,7 +112,9 @@ export function mapBackendLearner(row: BackendLearner): Learner {
     email: '',
     dateOfBirth: row.dob || '',
     address: row.address || '',
-    emergencyContact: '',
+    emergencyContact: row.guardian_phone || '',
+    guardianPhone: row.guardian_phone || undefined,
+    progressCode: row.progress_code || null,
     vehiclePreference: 'car',
     needsWomanInstructor: row.gender === 'female',
     licenceStatus: 'none',

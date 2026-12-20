@@ -1,4 +1,5 @@
 import json
+from datetime import date
 from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -225,6 +226,186 @@ async def upsert_licence_tracking(
         raise AppError("INVALID_LICENCE_UPDATE", orig, status_code=422)
 
     return _serialize_licence(dict(row))
+
+
+def _to_office_licence_record(row: dict) -> dict:
+    stage = str(row["stage"])
+    row_id = str(row["id"])
+    learner_id = str(row["learner_id"])
+    ll_number = row.get("ll_number") or ""
+    ll_issued = row.get("ll_issued_date")
+    ll_expiry = row.get("ll_expiry_date")
+    test_date = row.get("test_date")
+    attempt_count = int(row.get("attempt_count") or 0)
+    rto_tests = []
+    if test_date:
+        rto_tests.append(
+            {
+                "id": f"{row_id}-test",
+                "learnerId": learner_id,
+                "testDate": test_date.isoformat() if hasattr(test_date, "isoformat") else str(test_date),
+                "timeSlot": "09:00",
+                "rtoLocation": "RTO Test Track",
+                "bookingReference": ll_number or row_id[:8].upper(),
+                "attemptNumber": max(1, attempt_count or 1),
+                "status": "passed" if stage == "passed" else ("failed" if stage == "failed" else "pending"),
+            }
+        )
+    return {
+        "id": row_id,
+        "learnerId": learner_id,
+        "learnerName": row.get("learner_name") or "Learner",
+        "learnerPhone": "",
+        "vehiclePreference": "car",
+        "licenceNumber": ll_number,
+        "issueDate": ll_issued.isoformat() if hasattr(ll_issued, "isoformat") else (str(ll_issued) if ll_issued else ""),
+        "expiryDate": ll_expiry.isoformat() if hasattr(ll_expiry, "isoformat") else (str(ll_expiry) if ll_expiry else ""),
+        "isPermanent": stage == "passed",
+        "documentVerification": "verified" if ll_number else "pending",
+        "rtoTests": rto_tests,
+    }
+
+
+@router.patch("/office/licences/{licence_id}")
+async def update_office_licence(
+    licence_id: UUID,
+    body: dict,
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_roles("owner", "office")),
+):
+    ll_number = body.get("licenceNumber") or None
+    issue_date_raw = body.get("issueDate") or None
+    issue_date = date.fromisoformat(issue_date_raw) if issue_date_raw else None
+    try:
+        row = (
+            await db.execute(
+                text(
+                    """
+                    UPDATE licence_tracking lt
+                    SET ll_number = COALESCE(:ll_number, lt.ll_number),
+                        ll_issued_date = COALESCE(:ll_issued_date, lt.ll_issued_date),
+                        stage = CASE
+                            WHEN COALESCE(:ll_number, lt.ll_number) IS NOT NULL
+                                 AND lt.stage IN ('docs_collected', 'll_applied')
+                            THEN 'll_issued'::licence_stage
+                            ELSE lt.stage
+                        END,
+                        updated_at = now()
+                    FROM learner_profiles lp
+                    JOIN users u ON u.id = lp.user_id
+                    WHERE lt.id = :id AND lp.user_id = lt.learner_id
+                    RETURNING lt.id, lt.learner_id, u.full_name AS learner_name, lt.stage,
+                              lt.ll_number, lt.ll_issued_date, lt.earliest_test_date,
+                              lt.ll_expiry_date, lt.test_date, lt.test_vehicle_id,
+                              lt.attempt_count, lt.updated_at
+                    """
+                ),
+                {"id": str(licence_id), "ll_number": ll_number, "ll_issued_date": issue_date},
+            )
+        ).mappings().first()
+        if not row:
+            raise AppError("LICENCE_NOT_FOUND", "Licence record not found.", status_code=404)
+        await db.commit()
+    except IntegrityError as err:
+        await db.rollback()
+        orig = str(err.orig).split("\n")[0]
+        raise AppError("INVALID_LICENCE_UPDATE", orig, status_code=422)
+    return _to_office_licence_record(dict(row))
+
+
+@router.post("/office/licences/{licence_id}/rto-tests", status_code=201)
+async def book_office_rto_test(
+    licence_id: UUID,
+    body: dict,
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_roles("owner", "office")),
+):
+    test_date_raw = body.get("testDate")
+    if not test_date_raw:
+        raise AppError("MISSING_TEST_DATE", "Test date is required.", status_code=422)
+    test_date = date.fromisoformat(str(test_date_raw))
+    try:
+        row = (
+            await db.execute(
+                text(
+                    """
+                    UPDATE licence_tracking lt
+                    SET test_date = :test_date,
+                        stage = 'test_booked'::licence_stage,
+                        attempt_count = lt.attempt_count + 1,
+                        updated_at = now()
+                    WHERE lt.id = :id
+                    RETURNING lt.id, lt.learner_id, lt.stage, lt.ll_number,
+                              lt.test_date, lt.attempt_count
+                    """
+                ),
+                {"id": str(licence_id), "test_date": test_date},
+            )
+        ).mappings().first()
+        if not row:
+            raise AppError("LICENCE_NOT_FOUND", "Licence record not found.", status_code=404)
+        await db.commit()
+    except IntegrityError as err:
+        await db.rollback()
+        orig = str(err.orig).split("\n")[0]
+        lower_orig = orig.lower()
+        if "30" in lower_orig or "earliest_test_date" in lower_orig:
+            raise AppError("LL_WAITING_RULE_VIOLATION", orig, status_code=422)
+        if "expir" in lower_orig or "6-month" in lower_orig:
+            raise AppError("LL_EXPIRED", orig, status_code=422)
+        raise AppError("INVALID_RTO_BOOKING", orig, status_code=422)
+    return {
+        "id": f"{row['id']}-test",
+        "learnerId": str(row["learner_id"]),
+        "testDate": row["test_date"].isoformat(),
+        "timeSlot": body.get("timeSlot") or "09:00",
+        "rtoLocation": body.get("rtoLocation") or "RTO Test Track",
+        "bookingReference": body.get("bookingReference") or row["ll_number"] or str(row["id"])[:8].upper(),
+        "attemptNumber": max(1, int(row["attempt_count"] or 1)),
+        "status": "pending",
+        "remarks": body.get("remarks") or None,
+    }
+
+
+@router.patch("/office/licences/{licence_id}/rto-tests/{test_id}")
+async def update_office_rto_test_status(
+    licence_id: UUID,
+    test_id: str,
+    body: dict,
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_roles("owner", "office")),
+):
+    del test_id
+    raw_status = str(body.get("status") or "pending")
+    if raw_status == "passed":
+        next_stage = "passed"
+    elif raw_status == "failed":
+        next_stage = "failed"
+    else:
+        next_stage = "test_booked"
+    row = (
+        await db.execute(
+            text(
+                """
+                UPDATE licence_tracking lt
+                SET stage = CAST(:stage AS licence_stage),
+                    updated_at = now()
+                FROM learner_profiles lp
+                JOIN users u ON u.id = lp.user_id
+                WHERE lt.id = :id AND lp.user_id = lt.learner_id
+                RETURNING lt.id, lt.learner_id, u.full_name AS learner_name, lt.stage,
+                          lt.ll_number, lt.ll_issued_date, lt.earliest_test_date,
+                          lt.ll_expiry_date, lt.test_date, lt.test_vehicle_id,
+                          lt.attempt_count, lt.updated_at
+                """
+            ),
+            {"id": str(licence_id), "stage": next_stage},
+        )
+    ).mappings().first()
+    if not row:
+        raise AppError("LICENCE_NOT_FOUND", "Licence record not found.", status_code=404)
+    await db.commit()
+    return _to_office_licence_record(dict(row))
 
 
 # ---------------------------------------------------------------------------

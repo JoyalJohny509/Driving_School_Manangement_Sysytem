@@ -146,7 +146,7 @@ function ZoneMarker({
 
 export function SkillTrack3D({
   vehicleType = 'car',
-  assignedTestCar = 'KA-01-MN-4100 (Swift Dual-Control)',
+  assignedTestCar = 'Assigned Training Vehicle',
   zones = DEFAULT_ZONES,
   className,
 }: SkillTrack3DProps) {

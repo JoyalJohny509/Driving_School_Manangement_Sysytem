@@ -103,6 +103,12 @@ export const ROLE_NAVIGATION: Record<UserRole, NavItem[]> = {
       description: 'Journey progress, test-day car & share link for parents',
     },
     {
+      title: 'Schedule Session',
+      path: '/learner/lessons',
+      icon: Calendar,
+      description: 'Book open IST lesson slots for your enrolled courses',
+    },
+    {
       title: 'Progress & Skills',
       path: '/learner/progress',
       icon: Award,

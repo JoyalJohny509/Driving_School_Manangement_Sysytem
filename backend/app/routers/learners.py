@@ -32,7 +32,7 @@ REQUIRED_DOCS = {"id_proof", "address_proof", "photo", "signature"}
 @router.get("")
 async def search_learners(
     q: str | None = Query(default=None, description="Search by full name or phone"),
-    limit: int = Query(20, ge=1, le=100),
+    limit: int = Query(20, ge=1, le=500),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
     _: dict = Depends(require_roles("office", "owner", "instructor")),
