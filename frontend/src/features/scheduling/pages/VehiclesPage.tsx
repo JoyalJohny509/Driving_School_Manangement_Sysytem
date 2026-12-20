@@ -30,7 +30,6 @@ import {
 } from '@/components/ui/table'
 import { StatCard } from '@/features/office/components/StatCard'
 import {
-  useInstructors,
   useSaveLesson,
   useScheduledLessons,
   useUpdateVehicle,
@@ -48,9 +47,19 @@ function mapVehicleStatusTo3D(status: VehicleStatus): XRayStatus {
   return 'breakdown'
 }
 
+function getExpiryVariant(dateStr: string): 'success' | 'warning' | 'destructive' {
+  if (!dateStr) return 'warning'
+  const diffDays = Math.ceil(
+    (new Date(`${dateStr}T00:00:00+05:30`).getTime() - Date.now()) /
+      (1000 * 60 * 60 * 24)
+  )
+  if (diffDays <= 7) return 'destructive'
+  if (diffDays <= 30) return 'warning'
+  return 'success'
+}
+
 export function VehiclesPage() {
   const { data: vehicles, isLoading, isError, refetch } = useVehicles()
-  const { data: instructors = [] } = useInstructors()
   const { data: lessons = [] } = useScheduledLessons()
   const updateVehicle = useUpdateVehicle()
   const saveLesson = useSaveLesson()
@@ -250,16 +259,13 @@ export function VehiclesPage() {
                   }
                   badgeDetail={
                     xrayTab === 'documents'
-                      ? `Due ${inspectedVehicle.nextServiceDue}`
+                      ? inspectedVehicle.nextServiceDue
+                        ? `Due ${inspectedVehicle.nextServiceDue}`
+                        : 'No upcoming expiry'
                       : xrayTab === 'service'
-                        ? inspectedVehicle.vehicleType === 'car'
-                          ? '₹12,450 / quarter'
-                          : '₹3,120 / quarter'
+                        ? `₹${(inspectedVehicle.fuelExpenses + inspectedVehicle.repairExpenses).toLocaleString('en-IN')} total`
                         : `${inspectedVehicle.registrationNumber} · ${
-                            instructors.find(
-                              (i) =>
-                                i.id === inspectedVehicle.assignedInstructorId
-                            )?.name ?? 'Unassigned'
+                            inspectedVehicle.recentInstructorName ?? 'No recent lesson'
                           }`
                   }
                 />
@@ -316,7 +322,10 @@ export function VehiclesPage() {
                       </p>
                       <p className="text-muted-foreground tabular-nums">
                         Next compliance check due:{' '}
-                        <strong>{inspectedVehicle.nextServiceDue}</strong>
+                        <strong>
+                          {inspectedVehicle.nextServiceDue ||
+                            'No upcoming expiry recorded'}
+                        </strong>
                       </p>
                     </>
                   )}
@@ -326,11 +335,13 @@ export function VehiclesPage() {
                         Hood &amp; Wheels · Service &amp; Cost
                       </p>
                       <p className="text-muted-foreground tabular-nums">
-                        Last service: {inspectedVehicle.lastServiceDate} · Est.{' '}
-                        {inspectedVehicle.vehicleType === 'car'
-                          ? '₹12,450'
-                          : '₹3,120'}{' '}
-                        / qtr
+                        Last service:{' '}
+                        {inspectedVehicle.lastServiceDate || 'No service logged'} ·
+                        Total: ₹
+                        {(
+                          inspectedVehicle.fuelExpenses +
+                          inspectedVehicle.repairExpenses
+                        ).toLocaleString('en-IN')}
                       </p>
                       <p className="text-muted-foreground">
                         {inspectedVehicle.maintenanceNotes ??
@@ -344,12 +355,10 @@ export function VehiclesPage() {
                         Number Plate · Driver / Learner Trace
                       </p>
                       <p className="text-muted-foreground">
-                        Assigned instructor:{' '}
+                        Most recent instructor:{' '}
                         <strong>
-                          {instructors.find(
-                            (i) =>
-                              i.id === inspectedVehicle.assignedInstructorId
-                          )?.name ?? 'Unassigned'}
+                          {inspectedVehicle.recentInstructorName ??
+                            'No recent lesson'}
                         </strong>
                       </p>
                       <p className="text-muted-foreground">
@@ -432,63 +441,103 @@ export function VehiclesPage() {
                 <TableHead>Vehicle &amp; Reg No.</TableHead>
                 <TableHead>Docs &amp; Expiries</TableHead>
                 <TableHead>Fuel &amp; Repair</TableHead>
-                <TableHead>Assigned Instructor</TableHead>
+                <TableHead>Recent Instructor</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filtered.map((veh) => (
-                <TableRow
-                  key={veh.id}
-                  onClick={() => setInspectedId(veh.id)}
-                  className={
-                    inspectedVehicle?.id === veh.id
-                      ? 'cursor-pointer bg-accent/50'
-                      : 'cursor-pointer'
-                  }
-                >
-                  <TableCell>
-                    <div className="space-y-0.5">
-                      <p className="font-mono text-xs font-semibold">
-                        {veh.registrationNumber}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {veh.model}
-                      </p>
-                    </div>
+              {filtered.map((veh) => {
+                const hasDocs = Boolean(
+                  veh.insuranceExpiry || veh.pucExpiry || veh.fitnessExpiry
+                )
+                return (
+                  <TableRow
+                    key={veh.id}
+                    onClick={() => setInspectedId(veh.id)}
+                    className={
+                      inspectedVehicle?.id === veh.id
+                        ? 'cursor-pointer bg-accent/50'
+                        : 'cursor-pointer'
+                    }
+                  >
+                    <TableCell>
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-1.5">
+                          <p className="font-mono text-xs font-semibold">
+                            {veh.registrationNumber}
+                          </p>
+                          <Badge
+                            variant="outline"
+                            className="px-1.5 py-0 text-[10px] capitalize"
+                          >
+                            {veh.vehicleType}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {veh.model}
+                        </p>
+                      </div>
                     </TableCell>
                     <TableCell className="text-xs">
-                      <p>Fuel: ₹{veh.fuelExpenses.toLocaleString('en-IN')}</p>
+                      {!hasDocs ? (
+                        <Badge variant="outline">No docs</Badge>
+                      ) : (
+                        <div className="flex flex-wrap gap-1">
+                          {veh.insuranceExpiry && (
+                            <Badge
+                              variant={getExpiryVariant(veh.insuranceExpiry)}
+                              className="text-[10px] tabular-nums"
+                            >
+                              Ins: {veh.insuranceExpiry.slice(5)}
+                            </Badge>
+                          )}
+                          {veh.pucExpiry && (
+                            <Badge
+                              variant={getExpiryVariant(veh.pucExpiry)}
+                              className="text-[10px] tabular-nums"
+                            >
+                              PUC: {veh.pucExpiry.slice(5)}
+                            </Badge>
+                          )}
+                          {veh.fitnessExpiry && (
+                            <Badge
+                              variant={getExpiryVariant(veh.fitnessExpiry)}
+                              className="text-[10px] tabular-nums"
+                            >
+                              Fit: {veh.fitnessExpiry.slice(5)}
+                            </Badge>
+                          )}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell
+                      className="text-xs tabular-nums"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setInspectedId(veh.id)
+                        setXrayTab('service')
+                      }}
+                    >
+                      <p className="font-medium underline-offset-2 hover:underline">
+                        Fuel: ₹{veh.fuelExpenses.toLocaleString('en-IN')}
+                      </p>
                       <p className="text-muted-foreground">
                         Repair: ₹{veh.repairExpenses.toLocaleString('en-IN')}
                       </p>
                     </TableCell>
-                    <TableCell>
-                      <Select
-                        value={veh.assignedInstructorId ?? ''}
-                        aria-label={`Assign instructor for ${veh.registrationNumber}`}
-                        className="h-8 w-40 text-xs"
-                        onChange={(e) =>
-                          updateVehicle.mutate({
-                            vehicleId: veh.id,
-                            patch: {
-                              assignedInstructorId: e.target.value || null,
-                            },
-                          })
-                        }
-                      >
-                        <option value="">Unassigned</option>
-                        {instructors
-                          .filter((i) => i.status === 'active')
-                          .map((inst) => (
-                            <option key={inst.id} value={inst.id}>
-                              {inst.name}
-                            </option>
-                          ))}
-                      </Select>
+                    <TableCell className="text-xs">
+                      {veh.recentInstructorName ? (
+                        <span className="font-medium text-foreground">
+                          {veh.recentInstructorName}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          No recent lesson
+                        </span>
+                      )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       <Select
                         value={veh.status}
                         aria-label={`Change status for ${veh.registrationNumber}`}
@@ -503,14 +552,22 @@ export function VehiclesPage() {
                         }
                       >
                         <option value="available">Available</option>
-                        <option value="in_use">In Use</option>
-                        <option value="under_maintenance">
-                          Under Maintenance
-                        </option>
+                        <option value="under_maintenance">Maintenance</option>
                       </Select>
                     </TableCell>
-                    <TableCell className="text-right">
-                      {veh.status !== 'under_maintenance' && (
+                    <TableCell
+                      className="text-right"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {veh.status === 'under_maintenance' ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleTriggerBreakdown(veh)}
+                        >
+                          Mark Available
+                        </Button>
+                      ) : (
                         <Button
                           size="sm"
                           variant="outline"
@@ -524,7 +581,8 @@ export function VehiclesPage() {
                       )}
                     </TableCell>
                   </TableRow>
-              ))}
+                )
+              })}
             </TableBody>
           </Table>
         </Card>

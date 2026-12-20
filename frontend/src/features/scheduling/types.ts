@@ -39,6 +39,9 @@ export interface FleetVehicle {
   nextServiceDue: string
   insuranceExpiry: string
   permitExpiry: string
+  pucExpiry?: string
+  fitnessExpiry?: string
+  recentInstructorName?: string | null
   fuelExpenses: number
   repairExpenses: number
   breakdownCount: number

@@ -30,6 +30,7 @@ class InstructorUpdate(BaseModel):
     shift_end: time | None = None
     hourly_rate: Decimal | None = Field(None, ge=0)
     is_available: bool | None = None
+    is_active: bool | None = None
 
 
 class VehicleCreate(BaseModel):
