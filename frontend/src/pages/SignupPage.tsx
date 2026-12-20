@@ -122,7 +122,7 @@ export function SignupPage() {
       <div className="mx-auto flex w-full max-w-md flex-1 items-center px-4 py-10">
         <Card className="w-full shadow-sm">
           <CardHeader className="space-y-1.5">
-            <CardTitle className="text-xl">Create learner account</CardTitle>
+            <CardTitle className="text-xl">Create new user account</CardTitle>
             <CardDescription>
               Staff accounts are created by the owner. Parents don&apos;t need an account — they can{' '}
               <Link to="/track" className="font-medium text-foreground underline underline-offset-4">track progress here</Link>.
@@ -202,7 +202,7 @@ export function SignupPage() {
               )}
 
               <Button type="submit" className="w-full" disabled={submitting}>
-                {submitting ? 'Creating account...' : 'Create Learner Account'}
+                {submitting ? 'Creating account...' : 'Create New User Account'}
               </Button>
             </form>
             <div className="flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
