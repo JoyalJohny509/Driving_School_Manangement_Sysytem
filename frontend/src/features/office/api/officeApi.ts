@@ -212,29 +212,57 @@ export const officeApi = {
           id: string
           learner_id: string
           status: string
-          slot?: string
+          start_time?: string | null
+          end_time?: string | null
           home_pickup?: boolean
           vehicle_kind?: string
+          instructor_name?: string | null
+          vehicle_reg?: string | null
+          rating?: number | null
+          note_text?: string | null
           created_at?: string
         }>
       }>(`/learners/${encodeURIComponent(learnerId)}/timeline`)
       return {
         learner: mapBackendLearner(res.learner),
-        lessons: (res.lessons ?? []).map((l) => ({
-          id: l.id,
-          learnerId: l.learner_id,
-          learnerName: res.learner.full_name,
-          date: l.created_at ? l.created_at.slice(0, 10) : '',
-          timeSlot: l.vehicle_kind ?? 'car',
-          instructorName: 'Assigned Instructor',
-          vehiclePlate: '',
-          pickupLocation: l.home_pickup ? 'Home Pickup' : 'Main Centre',
-          status: (l.status === 'completed' || l.status === 'cancelled' || l.status === 'scheduled'
-            ? l.status
-            : 'scheduled') as LearnerLesson['status'],
-          rating: undefined,
-          notes: undefined,
-        })),
+        lessons: (res.lessons ?? []).map((l) => {
+          const st = l.start_time ? new Date(l.start_time) : null
+          const en = l.end_time ? new Date(l.end_time) : null
+          const dateStr = st
+            ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(st)
+            : l.created_at
+              ? l.created_at.slice(0, 10)
+              : ''
+          const timeSlot =
+            st && en
+              ? `${new Intl.DateTimeFormat('en-IN', {
+                  timeZone: 'Asia/Kolkata',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hour12: false,
+                }).format(st)} - ${new Intl.DateTimeFormat('en-IN', {
+                  timeZone: 'Asia/Kolkata',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hour12: false,
+                }).format(en)}`
+              : l.vehicle_kind ?? 'car'
+          return {
+            id: l.id,
+            learnerId: l.learner_id,
+            learnerName: res.learner.full_name,
+            date: dateStr,
+            timeSlot,
+            instructorName: l.instructor_name || 'Assigned Instructor',
+            vehiclePlate: l.vehicle_reg || '',
+            pickupLocation: l.home_pickup ? 'Home Pickup' : 'Main Centre',
+            status: (l.status === 'completed' || l.status === 'cancelled' || l.status === 'scheduled'
+              ? l.status
+              : 'scheduled') as LearnerLesson['status'],
+            rating: l.rating ?? undefined,
+            notes: l.note_text ?? undefined,
+          }
+        }),
       }
     }
     await delay()

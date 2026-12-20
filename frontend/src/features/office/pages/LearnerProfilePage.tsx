@@ -57,7 +57,7 @@ function getInitials(name: string): string {
 
 export function LearnerProfilePage() {
   const { learnerId = '' } = useParams<{ learnerId: string }>()
-  const { data, isLoading, isError, refetch } = useLearnerDetail(learnerId)
+  const { data, isLoading, isError, error, refetch } = useLearnerDetail(learnerId)
   const { data: enrollments = [] } = useEnrollments()
   const { data: licences = [] } = useLicences()
   const [copiedLink, setCopiedLink] = useState(false)
@@ -80,8 +80,9 @@ export function LearnerProfilePage() {
   if (isError || !data) {
     return (
       <ErrorState
-        title="Learner not found"
+        title="Unable to load learner profile"
         message="Unable to load this learner's profile. They may have been removed."
+        error={error}
         onRetry={() => void refetch()}
       />
     )
@@ -91,9 +92,10 @@ export function LearnerProfilePage() {
   const activeEnrollment = enrollments.find((e) => e.learnerId === learner.id)
   const matchedLicence = licences.find((l) => l.learnerId === learner.id)
   const progress3DData = buildLearnerProgress3DData(learner, matchedLicence)
-  const progressPct = Math.round(
-    (learner.completedLessons / learner.totalLessons) * 100
-  )
+  const progressPct =
+    learner.totalLessons > 0
+      ? Math.round((learner.completedLessons / learner.totalLessons) * 100)
+      : 0
   const remainingLessons = Math.max(
     0,
     learner.totalLessons - learner.completedLessons

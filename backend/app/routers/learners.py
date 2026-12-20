@@ -213,7 +213,30 @@ async def learner_timeline(
         raise AppError("FORBIDDEN", "You can only view your own timeline", status_code=403)
 
     enrollments = (await db.execute(text("SELECT * FROM enrollments WHERE learner_id = :id ORDER BY enrolled_at DESC"), {"id": str(learner_id)})).mappings().all()
-    lessons = (await db.execute(text("SELECT * FROM lessons WHERE learner_id = :id ORDER BY created_at DESC LIMIT 50"), {"id": str(learner_id)})).mappings().all()
+    lessons = (
+        await db.execute(
+            text(
+                """
+                SELECT
+                    l.id, l.enrollment_id, l.learner_id, l.instructor_id, l.vehicle_id,
+                    l.vehicle_kind, lower(l.slot) AS start_time, upper(l.slot) AS end_time,
+                    l.status, l.home_pickup, l.is_extra_lesson, l.created_at,
+                    iu.full_name AS instructor_name,
+                    v.reg_number AS vehicle_reg,
+                    n.rating, n.notes AS note_text
+                FROM lessons l
+                LEFT JOIN instructor_profiles ip ON ip.user_id = l.instructor_id
+                LEFT JOIN users iu ON iu.id = ip.user_id
+                LEFT JOIN vehicles v ON v.id = l.vehicle_id
+                LEFT JOIN lesson_notes n ON n.lesson_id = l.id
+                WHERE l.learner_id = :id
+                ORDER BY lower(l.slot) DESC
+                LIMIT 50
+                """
+            ),
+            {"id": str(learner_id)},
+        )
+    ).mappings().all()
     payments = (await db.execute(text("SELECT * FROM payments WHERE learner_id = :id ORDER BY paid_at DESC LIMIT 50"), {"id": str(learner_id)})).mappings().all()
     licence = (await db.execute(text("SELECT * FROM licence_tracking WHERE learner_id = :id"), {"id": str(learner_id)})).mappings().first()
 
