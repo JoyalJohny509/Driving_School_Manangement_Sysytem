@@ -68,6 +68,7 @@ def _serialize_lesson(row: dict) -> dict:
         "instructor_name": row.get("instructor_name"),
         "vehicle_id": str(row["vehicle_id"]),
         "vehicle_reg": row.get("vehicle_reg"),
+        "vehicle_model": row.get("vehicle_model"),
         "vehicle_kind": str(row["vehicle_kind"]),
         "start_time": row["start_time"].astimezone(IST).isoformat(),
         "end_time": row["end_time"].astimezone(IST).isoformat(),
@@ -200,6 +201,8 @@ async def get_available_slots(
 @router.get("/lessons")
 async def list_lessons(
     slot_date: date | None = Query(None, alias="date"),
+    start_date: date | None = Query(None, description="Inclusive start date (YYYY-MM-DD, IST)"),
+    end_date: date | None = Query(None, description="Inclusive end date (YYYY-MM-DD, IST)"),
     instructor_id: UUID | None = Query(None),
     vehicle_id: UUID | None = Query(None),
     learner_id: UUID | None = Query(None),
@@ -229,7 +232,23 @@ async def list_lessons(
         conditions.append("l.instructor_id = :instructor_id")
         params["instructor_id"] = str(instructor_id)
 
-    if slot_date:
+    if start_date and end_date:
+        if end_date < start_date:
+            raise AppError("INVALID_DATE_RANGE", "end_date must be on or after start_date", status_code=422)
+        range_start = datetime.combine(start_date, time(0, 0), tzinfo=IST)
+        range_end = datetime.combine(end_date + timedelta(days=1), time(0, 0), tzinfo=IST)
+        conditions.append("l.slot && tstzrange(:range_start, :range_end, '[)')")
+        params["range_start"] = range_start
+        params["range_end"] = range_end
+    elif start_date:
+        range_start = datetime.combine(start_date, time(0, 0), tzinfo=IST)
+        conditions.append("upper(l.slot) > :range_start")
+        params["range_start"] = range_start
+    elif end_date:
+        range_end = datetime.combine(end_date + timedelta(days=1), time(0, 0), tzinfo=IST)
+        conditions.append("lower(l.slot) < :range_end")
+        params["range_end"] = range_end
+    elif slot_date:
         day_start = datetime.combine(slot_date, time(0, 0), tzinfo=IST)
         day_end = day_start + timedelta(days=1)
         conditions.append("l.slot && tstzrange(:day_start, :day_end, '[)')")
@@ -256,7 +275,8 @@ async def list_lessons(
                     l.status, l.home_pickup, l.is_extra_lesson, l.created_at,
                     lu.full_name AS learner_name,
                     iu.full_name AS instructor_name,
-                    v.reg_number AS vehicle_reg
+                    v.reg_number AS vehicle_reg,
+                    v.model AS vehicle_model
                 FROM lessons l
                 JOIN learner_profiles lp ON lp.user_id = l.learner_id
                 JOIN users lu ON lu.id = lp.user_id

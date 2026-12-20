@@ -9,11 +9,23 @@ import type {
   VehicleStatus,
 } from '../types'
 
+export interface LessonQueryParams {
+  date?: string
+  startDate?: string
+  endDate?: string
+  instructorId?: string
+  vehicleId?: string
+  status?: string
+}
+
 export const schedulingKeys = {
   all: ['scheduling'] as const,
   instructors: () => [...schedulingKeys.all, 'instructors'] as const,
   vehicles: () => [...schedulingKeys.all, 'vehicles'] as const,
-  lessons: () => [...schedulingKeys.all, 'lessons'] as const,
+  lessons: (params?: LessonQueryParams) =>
+    params
+      ? ([...schedulingKeys.all, 'lessons', params] as const)
+      : ([...schedulingKeys.all, 'lessons'] as const),
   fines: () => [...schedulingKeys.all, 'fines'] as const,
   notifications: (learnerId?: string) =>
     [...schedulingKeys.all, 'notifications', learnerId ?? 'all'] as const,
@@ -136,10 +148,10 @@ export function useReportVehicleBreakdown() {
   })
 }
 
-export function useScheduledLessons() {
+export function useScheduledLessons(params?: LessonQueryParams) {
   return useQuery({
-    queryKey: schedulingKeys.lessons(),
-    queryFn: () => schedulingApi.getLessons(),
+    queryKey: schedulingKeys.lessons(params),
+    queryFn: () => schedulingApi.getLessons(params),
   })
 }
 

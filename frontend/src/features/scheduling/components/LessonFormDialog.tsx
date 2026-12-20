@@ -40,6 +40,10 @@ interface LessonFormDialogProps {
   rescheduleLesson?: ScheduledLesson | null
   defaultEnrollment?: Enrollment | null
   defaultDate?: string
+  defaultStartTime?: string
+  defaultInstructorId?: string
+  defaultVehicleId?: string
+  onConflictError?: (message: string) => void
 }
 
 export function LessonFormDialog({
@@ -48,6 +52,10 @@ export function LessonFormDialog({
   rescheduleLesson,
   defaultEnrollment,
   defaultDate = new Date().toISOString().split('T')[0],
+  defaultStartTime = '09:00',
+  defaultInstructorId,
+  defaultVehicleId,
+  onConflictError,
 }: LessonFormDialogProps) {
   const { data: learners = [] } = useLearners()
   const { data: instructors = [] } = useInstructors()
@@ -130,18 +138,18 @@ export function LessonFormDialog({
         vehicles.find((v) => v.status !== 'under_maintenance')
       reset({
         learnerId: learners[0]?.id ?? '',
-        instructorId: firstActiveInst?.id ?? '',
-        vehicleId: firstAvailVeh?.id ?? '',
+        instructorId: defaultInstructorId || firstActiveInst?.id || '',
+        vehicleId: defaultVehicleId || firstAvailVeh?.id || '',
         courseId: ENROLLMENT_COURSES[0].id,
         lessonType: 'car',
         date: defaultDate,
-        startTime: '09:00',
+        startTime: defaultStartTime || '09:00',
         durationMinutes: 45,
         pickupLocation: learners[0]?.address ?? '',
         notes: '',
       })
     }
-  }, [open, rescheduleLesson, defaultEnrollment, defaultDate, instructors, vehicles, learners, reset])
+  }, [open, rescheduleLesson, defaultEnrollment, defaultDate, defaultStartTime, defaultInstructorId, defaultVehicleId, instructors, vehicles, learners, reset])
 
   const selectedLearnerId = useWatch({ control, name: 'learnerId' })
   const selectedLessonType = useWatch({ control, name: 'lessonType' })
@@ -224,7 +232,10 @@ export function LessonFormDialog({
       })
       saveLesson.reset()
       onOpenChange(false)
-    } catch {
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        onConflictError?.(err.message)
+      }
       // Displayed via saveLesson.error banner below
     }
   }

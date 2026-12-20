@@ -65,6 +65,7 @@ export interface ScheduledLesson {
   instructorName: string
   vehicleId: string
   vehicleRegistration: string
+  vehicleModel?: string
   courseId: string
   courseName: string
   lessonType: LessonType
@@ -72,7 +73,9 @@ export interface ScheduledLesson {
   startTime: string // HH:MM (24h)
   durationMinutes: number
   pickupLocation: string
+  homePickup?: boolean
   status: ScheduledLessonStatus
+  rawStatus?: 'scheduled' | 'reassigned' | 'completed' | 'cancelled' | 'late_cancelled'
   lateCancelled?: boolean
   extraLessonPrice?: number
   notes?: string
