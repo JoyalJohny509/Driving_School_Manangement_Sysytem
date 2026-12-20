@@ -88,8 +88,8 @@ export function buildLearnerProgress3DData(
       stage === 'test_booked' ||
       stage === 'passed',
     licenceStage: stage,
-    testVehicleReg: isScooter ? 'KA-05-DS-1108' : 'KA-03-DS-4410',
-    daysUntilEligible: elig ? elig.remainingWaitingDays : stage === 'waiting_30_days' ? 12 : 0,
+    testVehicleReg: undefined,
+    daysUntilEligible: elig ? elig.remainingWaitingDays : 0,
   }
 }
 

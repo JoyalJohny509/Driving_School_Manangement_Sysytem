@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiRequest, clearAuthToken, getAuthToken, setAuthToken, USE_MOCKS } from '@/lib/api/client'
+import { queryClient } from '@/lib/query-client'
 import { ROLE_CONFIG, type DemoUser, type UserRole } from '@/types/roles'
 import { RoleContext, useRole, type ActivatePayload, type SignupPayload } from './role-context'
 
@@ -100,6 +101,11 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
   const roles: UserRole[] = user.roles && user.roles.length > 0 ? user.roles : [role]
   const isAdmin = Boolean(user.isAdmin || roles.includes('owner'))
 
+  const resetQueryCache = async () => {
+    await queryClient.cancelQueries()
+    queryClient.clear()
+  }
+
   const applySession = (nextRole: UserRole, nextUser: DemoUser, nextToken: string | null) => {
     setRoleState(nextRole)
     setUser(nextUser)
@@ -117,6 +123,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
 
   const setRole = (nextRole: UserRole) => {
     if (USE_MOCKS) {
+      void resetQueryCache()
       applySession(nextRole, ROLE_CONFIG[nextRole].user, null)
       navigate(ROLE_CONFIG[nextRole].basePath)
       return
@@ -128,6 +135,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
   }
 
   const loginAsDemoRole = (nextRole: UserRole) => {
+    void resetQueryCache()
     applySession(nextRole, ROLE_CONFIG[nextRole].user, null)
     navigate(ROLE_CONFIG[nextRole].basePath, { replace: true })
   }
@@ -149,6 +157,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       method: 'POST',
       body: { identifier, password },
     })
+    await resetQueryCache()
     const { nextRole, nextUser } = hydrateUserFromResponse(res)
     applySession(nextRole, nextUser, res.access_token)
     navigate(ROLE_CONFIG[nextRole].basePath, { replace: true })
@@ -156,6 +165,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
 
   const signup = async (payload: SignupPayload) => {
     const res = await apiRequest<AuthResponse>('/auth/signup', { method: 'POST', body: payload })
+    await resetQueryCache()
     const { nextRole, nextUser } = hydrateUserFromResponse(res)
     applySession(nextRole, nextUser, res.access_token)
     navigate(ROLE_CONFIG[nextRole].basePath, { replace: true })
@@ -163,17 +173,20 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
 
   const activateAccount = async (payload: ActivatePayload) => {
     const res = await apiRequest<AuthResponse>('/auth/activate', { method: 'POST', body: payload })
+    await resetQueryCache()
     const { nextRole, nextUser } = hydrateUserFromResponse(res)
     applySession(nextRole, nextUser, res.access_token)
     navigate(ROLE_CONFIG[nextRole].basePath, { replace: true })
   }
 
   const logout = () => {
+    void resetQueryCache()
     clearAuthToken()
     setIsAuthenticated(false)
     setToken(null)
     localStorage.setItem(AUTH_FLAG_KEY, 'false')
     localStorage.removeItem(AUTH_USER_KEY)
+    localStorage.removeItem(ROLE_STORAGE_KEY)
     navigate('/login', { replace: true })
   }
 

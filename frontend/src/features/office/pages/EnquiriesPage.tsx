@@ -42,6 +42,7 @@ export function EnquiriesPage() {
   const [vehicleFilter, setVehicleFilter] = useState<VehiclePreference | 'all'>('all')
 
   const [addOpen, setAddOpen] = useState(false)
+  const [statusError, setStatusError] = useState<string | null>(null)
 
   const filtered = useMemo(() => {
     if (!enquiries) return []
@@ -95,6 +96,12 @@ export function EnquiriesPage() {
           Add Enquiry
         </Button>
       </div>
+
+      {statusError && (
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3.5 py-2 text-xs font-medium text-destructive">
+          {statusError}
+        </div>
+      )}
 
       {/* Search & Filters */}
       <Card className="py-4">
@@ -232,12 +239,26 @@ export function EnquiriesPage() {
                           value={enq.status}
                           aria-label={`Change status for ${enq.learnerName}`}
                           className="h-7 w-28 text-xs"
-                          onChange={(e) =>
-                            updateStatus.mutate({
-                              enquiryId: enq.id,
-                              status: e.target.value as EnquiryStatus,
-                            })
-                          }
+                          disabled={updateStatus.isPending}
+                          onChange={(e) => {
+                            const nextStatus = e.target.value as EnquiryStatus
+                            setStatusError(null)
+                            updateStatus.mutate(
+                              {
+                                enquiryId: enq.id,
+                                status: nextStatus,
+                              },
+                              {
+                                onError: (err) => {
+                                  setStatusError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Failed to update enquiry status.'
+                                  )
+                                },
+                              }
+                            )
+                          }}
                         >
                           <option value="new">New</option>
                           <option value="contacted">Contacted</option>

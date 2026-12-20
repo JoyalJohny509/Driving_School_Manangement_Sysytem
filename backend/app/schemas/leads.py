@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 LeadSource = Literal["call", "walk_in", "whatsapp"]
 VehicleWanted = Literal["car", "scooter"]
-LeadStage = Literal["new", "trial_booked", "converted", "lost"]
+LeadStage = Literal["new", "contacted", "trial_booked", "converted", "lost"]
 
 
 class LeadCreate(BaseModel):

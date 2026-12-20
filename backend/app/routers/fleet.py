@@ -36,7 +36,8 @@ def _serialize_instructor(row: dict) -> dict:
         "shift_start": row["shift_start"].isoformat(),
         "shift_end": row["shift_end"].isoformat(),
         "hourly_rate": float(row["hourly_rate"]),
-        "is_available": row["is_available"],
+        "is_available": bool(row["is_available"]),
+        "is_active": bool(row.get("is_active", True)),
     }
 
 
@@ -46,8 +47,16 @@ def _serialize_vehicle(row: dict) -> dict:
         "reg_number": row["reg_number"],
         "model": row["model"],
         "vehicle_kind": str(row["vehicle_kind"]),
-        "is_available": row["is_available"],
-        "breakdown_count": row["breakdown_count"],
+        "is_available": bool(row["is_available"]),
+        "breakdown_count": int(row["breakdown_count"]),
+        "fuel_total": float(row.get("fuel_total") or 0),
+        "repair_total": float(row.get("repair_total") or 0),
+        "last_service_date": row["last_service_date"].isoformat() if row.get("last_service_date") else None,
+        "insurance_expiry": row["insurance_expiry"].isoformat() if row.get("insurance_expiry") else None,
+        "puc_expiry": row["puc_expiry"].isoformat() if row.get("puc_expiry") else None,
+        "fitness_expiry": row["fitness_expiry"].isoformat() if row.get("fitness_expiry") else None,
+        "next_expiry_date": row["next_expiry_date"].isoformat() if row.get("next_expiry_date") else None,
+        "recent_instructor_name": row.get("recent_instructor_name"),
     }
 
 
@@ -81,21 +90,24 @@ def _serialize_cost(row: dict) -> dict:
 @router.get("/instructors")
 async def list_instructors(
     is_available: bool | None = Query(None),
+    include_inactive: bool = Query(True),
     db: AsyncSession = Depends(get_db),
     _: dict = Depends(get_current_user),
 ):
     sql = """
-        SELECT ip.user_id AS id, ip.user_id, u.full_name, u.phone,
+        SELECT ip.user_id AS id, ip.user_id, u.full_name, u.phone, u.is_active,
                ip.gender, ip.shift_start, ip.shift_end, ip.hourly_rate, ip.is_available
         FROM instructor_profiles ip
         JOIN users u ON u.id = ip.user_id
-        WHERE u.is_active = true
+        WHERE 1=1
     """
     params: dict = {}
+    if not include_inactive:
+        sql += " AND u.is_active = true"
     if is_available is not None:
         sql += " AND ip.is_available = :is_available"
         params["is_available"] = is_available
-    sql += " ORDER BY u.full_name ASC"
+    sql += " ORDER BY u.is_active DESC, u.full_name ASC"
 
     rows = (await db.execute(text(sql), params)).mappings().all()
     return {"items": [_serialize_instructor(dict(r)) for r in rows], "count": len(rows)}
@@ -165,8 +177,8 @@ async def update_instructor(
     updates = body.model_dump(exclude_unset=True)
     if not updates:
         raise AppError("NO_CHANGES", "Provide at least one field to update", status_code=400)
-    user_updates = {k: v for k, v in updates.items() if k in ("full_name", "phone")}
-    prof_updates = {k: v for k, v in updates.items() if k not in ("full_name", "phone")}
+    user_updates = {k: v for k, v in updates.items() if k in ("full_name", "phone", "is_active")}
+    prof_updates = {k: v for k, v in updates.items() if k not in ("full_name", "phone", "is_active")}
     try:
         if user_updates:
             await db.execute(text(f"UPDATE users SET {', '.join(f'{c} = :{c}' for c in user_updates)} WHERE id = :id"), {**user_updates, "id": str(instructor_id)})
@@ -176,7 +188,7 @@ async def update_instructor(
             await db.execute(
                 text(
                     """
-                    SELECT ip.user_id AS id, ip.user_id, u.full_name, u.phone,
+                    SELECT ip.user_id AS id, ip.user_id, u.full_name, u.phone, u.is_active,
                            ip.gender, ip.shift_start, ip.shift_end, ip.hourly_rate, ip.is_available
                     FROM instructor_profiles ip JOIN users u ON u.id = ip.user_id
                     WHERE ip.user_id = :id
@@ -208,7 +220,7 @@ async def report_instructor_sick_day(
         await db.execute(
             text(
                 """
-                SELECT ip.user_id AS id, ip.user_id, u.full_name, u.phone,
+                SELECT ip.user_id AS id, ip.user_id, u.full_name, u.phone, u.is_active,
                        ip.gender, ip.shift_start, ip.shift_end, ip.hourly_rate, ip.is_available
                 FROM instructor_profiles ip JOIN users u ON u.id = ip.user_id
                 WHERE ip.user_id = :id
@@ -352,20 +364,36 @@ async def list_vehicles(
     conditions = ["1=1"]
     params: dict = {}
     if vehicle_kind:
-        conditions.append("vehicle_kind = :vehicle_kind")
+        conditions.append("v.vehicle_kind = :vehicle_kind")
         params["vehicle_kind"] = vehicle_kind
     if is_available is not None:
-        conditions.append("is_available = :is_available")
+        conditions.append("v.is_available = :is_available")
         params["is_available"] = is_available
 
     rows = (
         await db.execute(
             text(
                 f"""
-                SELECT id, reg_number, model, vehicle_kind, is_available, breakdown_count
-                FROM vehicles
+                SELECT
+                    v.id, v.reg_number, v.model, v.vehicle_kind, v.is_available, v.breakdown_count,
+                    COALESCE((SELECT SUM(vc.amount) FROM vehicle_costs vc WHERE vc.vehicle_id = v.id AND vc.cost_type = 'fuel'), 0) AS fuel_total,
+                    COALESCE((SELECT SUM(vc.amount) FROM vehicle_costs vc WHERE vc.vehicle_id = v.id AND vc.cost_type IN ('repair', 'service', 'tyre')), 0) AS repair_total,
+                    (SELECT MAX(vc.incurred_on) FROM vehicle_costs vc WHERE vc.vehicle_id = v.id AND vc.cost_type IN ('service', 'repair')) AS last_service_date,
+                    (SELECT MAX(vd.expiry_date) FROM vehicle_documents vd WHERE vd.vehicle_id = v.id AND LOWER(vd.doc_type) = 'insurance') AS insurance_expiry,
+                    (SELECT MAX(vd.expiry_date) FROM vehicle_documents vd WHERE vd.vehicle_id = v.id AND LOWER(vd.doc_type) = 'puc') AS puc_expiry,
+                    (SELECT MAX(vd.expiry_date) FROM vehicle_documents vd WHERE vd.vehicle_id = v.id AND LOWER(vd.doc_type) = 'fitness') AS fitness_expiry,
+                    (SELECT MIN(vd.expiry_date) FROM vehicle_documents vd WHERE vd.vehicle_id = v.id) AS next_expiry_date,
+                    (
+                        SELECT iu.full_name
+                        FROM lessons l
+                        JOIN users iu ON iu.id = l.instructor_id
+                        WHERE l.vehicle_id = v.id
+                        ORDER BY lower(l.slot) DESC
+                        LIMIT 1
+                    ) AS recent_instructor_name
+                FROM vehicles v
                 WHERE {" AND ".join(conditions)}
-                ORDER BY reg_number ASC
+                ORDER BY v.reg_number ASC
                 """
             ),
             params,

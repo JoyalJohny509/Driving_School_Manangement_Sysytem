@@ -279,8 +279,21 @@ async def list_lessons(
 async def book_lesson(
     body: LessonCreate,
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_roles("owner", "office")),
+    current_user: dict = Depends(require_roles("owner", "office", "learner")),
 ):
+    roles = set(current_user.get("roles") or ([current_user["role"]] if current_user.get("role") else []))
+    is_staff = bool(current_user.get("is_admin")) or bool(roles & {"owner", "office"})
+    effective_learner_id = body.learner_id
+    if not is_staff:
+        if str(body.learner_id) != str(current_user["id"]):
+            raise AppError(
+                "FORBIDDEN",
+                "Learners can only book lessons for their own account",
+                status_code=403,
+                field="learner_id",
+            )
+        effective_learner_id = UUID(str(current_user["id"]))
+
     start_ist = _normalize_ist(body.start_time)
     if body.duration_minutes is not None:
         if body.vehicle_kind == "car" and body.duration_minutes not in (45, 60):
@@ -332,25 +345,53 @@ async def book_lesson(
         )
 
     # Verify enrollment has remaining lessons (unless extra lesson)
-    if body.enrollment_id and not body.is_extra_lesson:
+    effective_enrollment_id = body.enrollment_id
+    if not is_staff and not effective_enrollment_id:
+        auto_enr = (
+            await db.execute(
+                text(
+                    """
+                    SELECT id, learner_id, lessons_remaining, status
+                    FROM enrollments
+                    WHERE learner_id = :lid AND status = 'active'
+                    ORDER BY enrolled_at DESC
+                    LIMIT 1
+                    """
+                ),
+                {"lid": str(effective_learner_id)},
+            )
+        ).mappings().first()
+        if not auto_enr:
+            raise AppError(
+                "NO_ACTIVE_ENROLLMENT",
+                "No active course enrollment yet — contact the office to enroll",
+                status_code=409,
+                field="enrollment_id",
+            )
+        effective_enrollment_id = auto_enr["id"]
+
+    if effective_enrollment_id and not body.is_extra_lesson:
         enr = (
             await db.execute(
                 text("SELECT id, learner_id, lessons_remaining, status FROM enrollments WHERE id = :id"),
-                {"id": str(body.enrollment_id)},
+                {"id": str(effective_enrollment_id)},
             )
         ).mappings().first()
         if not enr:
             raise AppError("NOT_FOUND", "Enrollment not found", status_code=404)
-        if str(enr["learner_id"]) != str(body.learner_id):
+        if str(enr["learner_id"]) != str(effective_learner_id):
             raise AppError("ENROLLMENT_MISMATCH", "Enrollment does not belong to this learner", status_code=400)
+        if str(enr["status"]) != "active":
+            raise AppError("NO_ACTIVE_ENROLLMENT", "Enrollment is not active", status_code=409, field="enrollment_id")
         if enr["lessons_remaining"] <= 0:
             raise AppError("NO_LESSONS_REMAINING", "Enrollment has 0 lessons remaining", status_code=409, field="enrollment_id")
 
     # Acquire deterministic sorted advisory locks before INSERT so concurrent requests
-    # on the same instructor/vehicle never deadlock across the two GiST exclusion indexes.
+    # on the same instructor/vehicle/learner never deadlock across the GiST exclusion indexes.
     lock_keys = sorted([
         f"instructor:{body.instructor_id}",
         f"vehicle:{body.vehicle_id}",
+        f"learner:{effective_learner_id}",
     ])
 
     try:
@@ -358,6 +399,32 @@ async def book_lesson(
             await db.execute(
                 text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
                 {"key": lock_key},
+            )
+        # Prevent double-booking the same learner across overlapping active slots
+        learner_overlap = (
+            await db.execute(
+                text(
+                    """
+                    SELECT id FROM lessons
+                    WHERE learner_id = :learner_id
+                      AND status IN ('scheduled', 'reassigned')
+                      AND slot && tstzrange(:start_time, :end_time, '[)')
+                    LIMIT 1
+                    """
+                ),
+                {
+                    "learner_id": str(effective_learner_id),
+                    "start_time": start_ist,
+                    "end_time": end_ist,
+                },
+            )
+        ).first()
+        if learner_overlap:
+            raise AppError(
+                "SLOT_TAKEN",
+                "You already have a lesson booked during this time slot",
+                status_code=409,
+                field="start_time",
             )
         row = (
             await db.execute(
@@ -378,8 +445,8 @@ async def book_lesson(
                     """
                 ),
                 {
-                    "enrollment_id": str(body.enrollment_id) if body.enrollment_id else None,
-                    "learner_id": str(body.learner_id),
+                    "enrollment_id": str(effective_enrollment_id) if effective_enrollment_id else None,
+                    "learner_id": str(effective_learner_id),
                     "instructor_id": str(body.instructor_id),
                     "vehicle_id": str(body.vehicle_id),
                     "vehicle_kind": body.vehicle_kind,
@@ -393,7 +460,7 @@ async def book_lesson(
         extra_charge = None
         if body.is_extra_lesson:
             fee = 450.0
-            if body.enrollment_id:
+            if effective_enrollment_id:
                 course_fee = (
                     await db.execute(
                         text(
@@ -404,7 +471,7 @@ async def book_lesson(
                             WHERE e.id = :id
                             """
                         ),
-                        {"id": str(body.enrollment_id)},
+                        {"id": str(effective_enrollment_id)},
                     )
                 ).scalar_one_or_none()
                 if course_fee is not None:
@@ -417,8 +484,8 @@ async def book_lesson(
                     """
                 ),
                 {
-                    "enrollment_id": str(body.enrollment_id) if body.enrollment_id else None,
-                    "learner_id": str(body.learner_id),
+                    "enrollment_id": str(effective_enrollment_id) if effective_enrollment_id else None,
+                    "learner_id": str(effective_learner_id),
                     "amount": fee,
                     "ref": f"EXTRA-{str(row['id'])[:8].upper()}",
                 },
@@ -450,16 +517,24 @@ async def update_lesson_status(
     lesson_id: UUID,
     body: LessonStatusUpdate,
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(require_roles("owner", "office", "instructor")),
+    current_user: dict = Depends(require_roles("owner", "office", "instructor", "learner")),
 ):
     existing = (
         await db.execute(
-            text("SELECT id, lower(slot) AS start_time, status FROM lessons WHERE id = :id"),
+            text("SELECT id, learner_id, lower(slot) AS start_time, status FROM lessons WHERE id = :id"),
             {"id": str(lesson_id)},
         )
     ).mappings().first()
     if not existing:
         raise AppError("NOT_FOUND", "Lesson not found", status_code=404)
+
+    roles = set(current_user.get("roles") or ([current_user["role"]] if current_user.get("role") else []))
+    is_staff = bool(current_user.get("is_admin")) or bool(roles & {"owner", "office", "instructor"})
+    if not is_staff:
+        if str(existing["learner_id"]) != str(current_user["id"]):
+            raise AppError("FORBIDDEN", "You can only update your own lessons", status_code=403)
+        if body.status != "cancelled":
+            raise AppError("FORBIDDEN", "Learners can only cancel their own lessons", status_code=403)
 
     target_status = body.status
     late_cancel_applied = False

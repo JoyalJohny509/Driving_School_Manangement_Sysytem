@@ -13,6 +13,25 @@ export type TheoryCategory =
   | 'road_safety'
   | 'driving_signals'
   | 'general_knowledge'
+  | 'road_signs'
+  | 'right_of_way'
+  | 'safety'
+  | 'penalties'
+
+export const DEFAULT_PASSING_PERCENT = 80
+export const TEST_DURATION_SECONDS = 10 * 60
+
+export const THEORY_CATEGORY_LABELS: Record<string, string> = {
+  indian_road_signs: 'Road Signs',
+  road_signs: 'Road Signs',
+  traffic_rules: 'Traffic Rules',
+  road_safety: 'Road Safety',
+  safety: 'Road Safety',
+  driving_signals: 'Driving Signals',
+  general_knowledge: 'General Knowledge',
+  right_of_way: 'Right of Way',
+  penalties: 'Penalties',
+}
 
 export interface PracticeQuestion {
   id: string

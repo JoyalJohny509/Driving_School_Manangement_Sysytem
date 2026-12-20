@@ -39,13 +39,15 @@ export function mapLeadToEnquiry(row: BackendLead): Enquiry {
         ? 'whatsapp'
         : 'phone'
   const status: EnquiryStatus =
-    row.stage === 'trial_booked'
-      ? 'trial'
-      : row.stage === 'converted'
-        ? 'converted'
-        : row.stage === 'lost'
-          ? 'lost'
-          : 'new'
+    row.stage === 'contacted'
+      ? 'contacted'
+      : row.stage === 'trial_booked'
+        ? 'trial'
+        : row.stage === 'converted'
+          ? 'converted'
+          : row.stage === 'lost'
+            ? 'lost'
+            : 'new'
 
   return {
     id: row.id,
@@ -132,6 +134,7 @@ export interface BackendInstructor {
   shift_end: string
   hourly_rate: number
   is_available: boolean
+  is_active?: boolean
 }
 
 export function mapBackendInstructor(row: BackendInstructor): Instructor {
@@ -152,7 +155,7 @@ export function mapBackendInstructor(row: BackendInstructor): Instructor {
     workingDays: [1, 2, 3, 4, 5, 6],
     hourlyRate: row.hourly_rate,
     isAbsent: !row.is_available,
-    status: row.is_available ? 'active' : 'inactive',
+    status: row.is_active === false ? 'inactive' : 'active',
   }
 }
 
@@ -163,6 +166,14 @@ export interface BackendVehicle {
   vehicle_kind: 'car' | 'scooter'
   is_available: boolean
   breakdown_count: number
+  fuel_total?: number
+  repair_total?: number
+  last_service_date?: string | null
+  insurance_expiry?: string | null
+  puc_expiry?: string | null
+  fitness_expiry?: string | null
+  next_expiry_date?: string | null
+  recent_instructor_name?: string | null
 }
 
 export function mapBackendVehicle(row: BackendVehicle): FleetVehicle {
@@ -174,12 +185,15 @@ export function mapBackendVehicle(row: BackendVehicle): FleetVehicle {
     transmission: row.vehicle_kind === 'scooter' ? 'gearless' : 'manual',
     status: row.is_available ? 'available' : 'under_maintenance',
     assignedInstructorId: null,
-    lastServiceDate: '',
-    nextServiceDue: '',
-    insuranceExpiry: '',
-    permitExpiry: '',
-    fuelExpenses: 0,
-    repairExpenses: 0,
+    recentInstructorName: row.recent_instructor_name ?? null,
+    lastServiceDate: row.last_service_date ?? '',
+    nextServiceDue: row.next_expiry_date ?? '',
+    insuranceExpiry: row.insurance_expiry ?? '',
+    permitExpiry: row.fitness_expiry ?? '',
+    pucExpiry: row.puc_expiry ?? '',
+    fitnessExpiry: row.fitness_expiry ?? '',
+    fuelExpenses: Number(row.fuel_total ?? 0),
+    repairExpenses: Number(row.repair_total ?? 0),
     breakdownCount: row.breakdown_count,
   }
 }

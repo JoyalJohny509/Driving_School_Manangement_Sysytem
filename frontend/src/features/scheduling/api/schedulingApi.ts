@@ -138,7 +138,7 @@ export const schedulingApi = {
         `/instructors/${instructorId}`,
         {
           method: 'PATCH',
-          body: { is_available: status === 'active' },
+          body: { is_active: status === 'active' },
         }
       )
       return mapBackendInstructor(row)
@@ -157,6 +157,16 @@ export const schedulingApi = {
     instructorId: string,
     isAbsent: boolean
   ): Promise<{ instructor: Instructor; affectedLessons: ScheduledLesson[] }> {
+    if (!USE_MOCKS) {
+      const row = await apiRequest<BackendInstructor>(
+        `/instructors/${instructorId}`,
+        {
+          method: 'PATCH',
+          body: { is_available: !isAbsent },
+        }
+      )
+      return { instructor: mapBackendInstructor(row), affectedLessons: [] }
+    }
     await delay(80)
     const existing = instructorsStore.find((i) => i.id === instructorId)
     if (!existing) throw new Error('Instructor not found')

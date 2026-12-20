@@ -180,7 +180,7 @@ export function ProceduralCar({
 
   const hazardColor =
     hazardMode === 'red' ? tokens.statusConflict : tokens.statusWarning
-  const paint = bodyColor ?? tokens.foreground
+  const paint = bodyColor ?? '#CBD5E1'
 
   const lPlateTex = useMemo(
     () => createLearnerPlateTexture(tokens.statusWarning, '#111315'),
@@ -204,49 +204,105 @@ export function ProceduralCar({
         handleBounce()
       }}
     >
-      {/* Main Lower Body */}
+      {/* Main Lower Body (Sleek Metallic Hatchback) */}
       <RoundedBox
-        args={[2.55, 0.56, 1.2]}
-        radius={0.12}
-        smoothness={2}
+        args={[2.6, 0.5, 1.24]}
+        radius={0.14}
+        smoothness={3}
         position={[0, 0.42, 0]}
         castShadow
       >
-        <meshStandardMaterial color={paint} roughness={0.45} metalness={0.1} />
+        <meshStandardMaterial color={paint} roughness={0.35} metalness={0.3} />
       </RoundedBox>
+
+      {/* Subtle Hood Slope */}
+      <RoundedBox
+        args={[0.85, 0.14, 1.12]}
+        radius={0.06}
+        smoothness={2}
+        position={[0.78, 0.66, 0]}
+        rotation={[0, 0, -0.14]}
+      >
+        <meshStandardMaterial color={paint} roughness={0.32} metalness={0.32} />
+      </RoundedBox>
+
+      {/* Front Grille Strip */}
+      <mesh position={[1.3, 0.36, 0]}>
+        <boxGeometry args={[0.04, 0.14, 0.54]} />
+        <meshStandardMaterial color="#334155" roughness={0.6} metalness={0.2} />
+      </mesh>
 
       {/* Cabin Greenhouse */}
       <RoundedBox
-        args={[1.38, 0.48, 1.04]}
-        radius={0.12}
-        smoothness={2}
-        position={[-0.14, 0.86, 0]}
+        args={[1.34, 0.46, 1.06]}
+        radius={0.14}
+        smoothness={3}
+        position={[-0.22, 0.85, 0]}
         castShadow
       >
         <meshStandardMaterial
-          color={tokens.card}
-          roughness={0.45}
-          metalness={0.08}
+          color="#E2E8F0"
+          roughness={0.32}
+          metalness={0.28}
         />
       </RoundedBox>
 
-      {/* Tinted Windshield */}
-      <mesh position={[0.5, 0.84, 0]} rotation={[0, 0, -0.35]}>
-        <boxGeometry args={[0.12, 0.36, 0.94]} />
+      {/* Sloped Front Windshield */}
+      <mesh position={[0.42, 0.83, 0]} rotation={[0, 0, -0.46]}>
+        <boxGeometry args={[0.08, 0.42, 0.94]} />
         <meshStandardMaterial
-          color={tokens.foreground}
-          roughness={0.12}
-          metalness={0.7}
-          opacity={0.78}
+          color="#1E293B"
+          roughness={0.1}
+          metalness={0.65}
+          opacity={0.86}
           transparent
         />
       </mesh>
 
-      {/* Roof Dual-Control "L" Learner Plate */}
+      {/* Sloped Rear Windshield */}
+      <mesh position={[-0.86, 0.83, 0]} rotation={[0, 0, 0.42]}>
+        <boxGeometry args={[0.08, 0.38, 0.92]} />
+        <meshStandardMaterial
+          color="#1E293B"
+          roughness={0.1}
+          metalness={0.65}
+          opacity={0.86}
+          transparent
+        />
+      </mesh>
+
+      {/* Side Tinted Windows */}
+      {[-0.535, 0.535].map((z) => (
+        <mesh key={`win-${z}`} position={[-0.22, 0.86, z]}>
+          <boxGeometry args={[0.98, 0.24, 0.02]} />
+          <meshStandardMaterial
+            color="#1E293B"
+            roughness={0.1}
+            metalness={0.6}
+            opacity={0.82}
+            transparent
+          />
+        </mesh>
+      ))}
+
+      {/* Subtle Wheel Arch Trim */}
+      {[
+        [-0.84, 0.28, 0.61],
+        [0.84, 0.28, 0.61],
+        [-0.84, 0.28, -0.61],
+        [0.84, 0.28, -0.61],
+      ].map(([x, y, z], idx) => (
+        <mesh key={`arch-${idx}`} position={[x, y, z]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.29, 0.29, 0.06, 20]} />
+          <meshStandardMaterial color="#475569" roughness={0.6} metalness={0.15} />
+        </mesh>
+      ))}
+
+      {/* Compact Roof "L" Learner Plate */}
       {showLPlate && (
-        <group position={[-0.12, 1.24, 0]}>
+        <group position={[-0.18, 1.17, 0]}>
           <mesh>
-            <boxGeometry args={[0.38, 0.24, 0.28]} />
+            <boxGeometry args={[0.26, 0.16, 0.2]} />
             <meshStandardMaterial
               ref={(el) => {
                 lampRefs.current[4] = el
@@ -255,17 +311,17 @@ export function ProceduralCar({
               emissive={
                 hazardMode !== 'off' ? hazardColor : tokens.statusWarning
               }
-              emissiveIntensity={0.45}
+              emissiveIntensity={0.35}
             />
           </mesh>
           {lPlateTex && (
             <>
-              <mesh position={[0.195, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
-                <planeGeometry args={[0.24, 0.21]} />
+              <mesh position={[0.135, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+                <planeGeometry args={[0.16, 0.14]} />
                 <meshBasicMaterial map={lPlateTex} />
               </mesh>
-              <mesh position={[-0.195, 0, 0]} rotation={[0, -Math.PI / 2, 0]}>
-                <planeGeometry args={[0.24, 0.21]} />
+              <mesh position={[-0.135, 0, 0]} rotation={[0, -Math.PI / 2, 0]}>
+                <planeGeometry args={[0.16, 0.14]} />
                 <meshBasicMaterial map={lPlateTex} />
               </mesh>
             </>
@@ -425,7 +481,7 @@ export function ProceduralScooter({
 
   const hazardColor =
     hazardMode === 'red' ? tokens.statusConflict : tokens.statusWarning
-  const paint = bodyColor ?? tokens.foreground
+  const paint = bodyColor ?? '#CBD5E1'
 
   const lPlateTex = useMemo(
     () => createLearnerPlateTexture(tokens.statusWarning, '#111315'),

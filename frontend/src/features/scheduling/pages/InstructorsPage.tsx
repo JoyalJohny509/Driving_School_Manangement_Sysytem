@@ -8,6 +8,14 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import {
@@ -18,6 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { ApiError } from '@/lib/api/client'
 import { InstructorFormDialog } from '../components/InstructorFormDialog'
 import {
   useInstructors,
@@ -32,10 +41,20 @@ import type {
   InstructorStatus,
 } from '../types'
 
-const TODAY = new Date().toISOString().split('T')[0]
+const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+  new Date()
+)
+
+function formatMutationError(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    return `HTTP ${err.status} (${err.code}): ${err.message}`
+  }
+  if (err instanceof Error && err.message) return err.message
+  return fallback
+}
 
 export function InstructorsPage() {
-  const { data: instructors, isLoading, isError, refetch } = useInstructors()
+  const { data: instructors, isLoading, isError, error, refetch } = useInstructors()
   const { data: vehicles = [] } = useVehicles()
   const { data: lessons = [] } = useScheduledLessons()
   const updateStatus = useUpdateInstructorStatus()
@@ -50,6 +69,8 @@ export function InstructorsPage() {
   )
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<Instructor | null>(null)
+  const [deactivateTarget, setDeactivateTarget] = useState<Instructor | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
 
   const filtered = useMemo(() => {
     if (!instructors) return []
@@ -77,6 +98,7 @@ export function InstructorsPage() {
       <ErrorState
         title="Unable to load instructors"
         message="Could not fetch instructor roster. Please retry."
+        error={error}
         onRetry={() => void refetch()}
       />
     )
@@ -90,8 +112,8 @@ export function InstructorsPage() {
             Instructor Management
           </h2>
           <p className="text-sm text-muted-foreground">
-            Manage driving instructors, assigned vehicles, specializations, and
-            availability windows.
+            Manage driving instructors, temporary absences (sick days), and
+            account activation independently.
           </p>
         </div>
         <Button
@@ -104,6 +126,12 @@ export function InstructorsPage() {
           Add Instructor
         </Button>
       </div>
+
+      {actionError && (
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3.5 py-2 text-xs font-medium text-destructive">
+          {actionError}
+        </div>
+      )}
 
       {/* Filters */}
       <Card className="py-4">
@@ -176,13 +204,27 @@ export function InstructorsPage() {
                     l.status !== 'cancelled'
                 ).length
 
+                const isInactive = inst.status === 'inactive'
+                const isAbsent = !isInactive && inst.isAbsent
+                const statusBadgeVariant = isInactive
+                  ? 'secondary'
+                  : isAbsent
+                    ? 'warning'
+                    : 'success'
+                const statusLabel = isInactive
+                  ? 'Inactive'
+                  : isAbsent
+                    ? 'Absent'
+                    : 'Active'
+
                 return (
                   <TableRow key={inst.id}>
                     <TableCell>
                       <div className="space-y-0.5">
                         <p className="font-medium">{inst.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {inst.phone} · {inst.email}
+                        <p className="text-xs text-muted-foreground tabular-nums">
+                          {inst.phone}
+                          {inst.email ? ` · ${inst.email}` : ''}
                         </p>
                       </div>
                     </TableCell>
@@ -208,7 +250,7 @@ export function InstructorsPage() {
                       )}
                     </TableCell>
                     <TableCell className="text-xs whitespace-nowrap">
-                      <p>
+                      <p className="tabular-nums">
                         {inst.availableFrom} – {inst.availableTo}
                       </p>
                       <p className="capitalize text-muted-foreground">
@@ -216,37 +258,40 @@ export function InstructorsPage() {
                       </p>
                     </TableCell>
                     <TableCell>
-                      <Badge variant="secondary">{todayCount} today</Badge>
+                      <Badge variant="secondary" className="tabular-nums">
+                        {todayCount} today
+                      </Badge>
                     </TableCell>
                     <TableCell>
-                      <div className="flex flex-wrap gap-1">
-                        <Badge
-                          variant={
-                            inst.status === 'active' ? 'success' : 'secondary'
-                          }
-                          className="capitalize"
-                        >
-                          {inst.status}
-                        </Badge>
-                        {inst.isAbsent && (
-                          <Badge variant="destructive">Absent</Badge>
-                        )}
-                      </div>
+                      <Badge variant={statusBadgeVariant}>{statusLabel}</Badge>
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1.5">
-                        {inst.status === 'active' && (
+                        {!isInactive && (
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() =>
-                              toggleAbsence.mutate({
-                                instructorId: inst.id,
-                                isAbsent: !inst.isAbsent,
-                              })
-                            }
+                            disabled={toggleAbsence.isPending}
+                            onClick={() => {
+                              setActionError(null)
+                              toggleAbsence.mutate(
+                                {
+                                  instructorId: inst.id,
+                                  isAbsent: !inst.isAbsent,
+                                },
+                                {
+                                  onError: (err) =>
+                                    setActionError(
+                                      formatMutationError(
+                                        err,
+                                        'Unable to update instructor availability.'
+                                      )
+                                    ),
+                                }
+                              )
+                            }}
                           >
-                            {inst.isAbsent ? 'Mark Present' : 'Mark Absent'}
+                            {isAbsent ? 'Mark Present' : 'Mark Absent'}
                           </Button>
                         )}
                         <Button
@@ -260,31 +305,44 @@ export function InstructorsPage() {
                           <Edit className="size-3.5" />
                           Edit
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            updateStatus.mutate({
-                              instructorId: inst.id,
-                              status:
-                                inst.status === 'active'
-                                  ? 'inactive'
-                                  : 'active',
-                            })
-                          }
-                        >
-                          {inst.status === 'active' ? (
-                            <>
-                              <UserX className="size-3.5" />
-                              Deactivate
-                            </>
-                          ) : (
-                            <>
-                              <UserCheck className="size-3.5" />
-                              Activate
-                            </>
-                          )}
-                        </Button>
+                        {isInactive ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={updateStatus.isPending}
+                            onClick={() => {
+                              setActionError(null)
+                              updateStatus.mutate(
+                                {
+                                  instructorId: inst.id,
+                                  status: 'active',
+                                },
+                                {
+                                  onError: (err) =>
+                                    setActionError(
+                                      formatMutationError(
+                                        err,
+                                        'Unable to reactivate instructor.'
+                                      )
+                                    ),
+                                }
+                              )
+                            }}
+                          >
+                            <UserCheck className="size-3.5" />
+                            Reactivate
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="text-destructive hover:text-destructive"
+                            onClick={() => setDeactivateTarget(inst)}
+                          >
+                            <UserX className="size-3.5" />
+                            Deactivate
+                          </Button>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -300,7 +358,61 @@ export function InstructorsPage() {
         onOpenChange={setDialogOpen}
         editingInstructor={editing}
       />
+
+      {/* Deactivate Confirmation Dialog */}
+      <Dialog
+        open={Boolean(deactivateTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeactivateTarget(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Deactivate Instructor Account?</DialogTitle>
+            <DialogDescription>
+              {deactivateTarget
+                ? `Deactivating ${deactivateTarget.name} disables login access and removes them from future scheduling. For a temporary sick day, use "Mark Absent" instead.`
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setDeactivateTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={updateStatus.isPending}
+              onClick={() => {
+                if (!deactivateTarget) return
+                setActionError(null)
+                updateStatus.mutate(
+                  {
+                    instructorId: deactivateTarget.id,
+                    status: 'inactive',
+                  },
+                  {
+                    onSuccess: () => setDeactivateTarget(null),
+                    onError: (err) => {
+                      setActionError(
+                        formatMutationError(
+                          err,
+                          'Unable to deactivate instructor.'
+                        )
+                      )
+                      setDeactivateTarget(null)
+                    },
+                  }
+                )
+              }}
+            >
+              Confirm Deactivate
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
-

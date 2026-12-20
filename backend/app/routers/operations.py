@@ -300,6 +300,7 @@ async def create_lesson_note(
             )
         ).mappings().one()
         await db.commit()
+        return _serialize_note(dict(row))
     except IntegrityError:
         await db.rollback()
         existing = (
@@ -369,8 +370,6 @@ async def upsert_lesson_note(
     await db.commit()
     return _serialize_note(dict(row))
 
-    return _serialize_note(dict(row))
-
 
 # ---------------------------------------------------------------------------
 # Practice Tests & LL Test Readiness (80%+ threshold)
@@ -416,8 +415,12 @@ async def list_practice_questions(
 async def list_practice_attempts(
     learner_id: UUID | None = Query(None),
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(get_current_user),
+    current_user: dict = Depends(get_current_user),
 ):
+    roles = set(current_user.get("roles") or ([current_user["role"]] if current_user.get("role") else []))
+    is_staff = bool(current_user.get("is_admin")) or bool(roles & {"owner", "office", "instructor"})
+    effective_learner_id = learner_id if is_staff else UUID(str(current_user["id"]))
+
     sql = """
         SELECT ta.id, ta.learner_id, u.full_name AS learner_name,
                ta.score, ta.total_questions, ta.passed_readiness, ta.attempted_at
@@ -426,9 +429,9 @@ async def list_practice_attempts(
         JOIN users u ON u.id = lp.user_id
     """
     params: dict = {}
-    if learner_id:
+    if effective_learner_id:
         sql += " WHERE ta.learner_id = :learner_id"
-        params["learner_id"] = str(learner_id)
+        params["learner_id"] = str(effective_learner_id)
     sql += " ORDER BY ta.attempted_at DESC LIMIT 100"
 
     rows = (await db.execute(text(sql), params)).mappings().all()
@@ -454,8 +457,12 @@ async def list_practice_attempts(
 async def submit_practice_test(
     body: PracticeTestSubmit,
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(get_current_user),
+    current_user: dict = Depends(get_current_user),
 ):
+    roles = set(current_user.get("roles") or ([current_user["role"]] if current_user.get("role") else []))
+    is_staff = bool(current_user.get("is_admin")) or bool(roles & {"owner", "office", "instructor"})
+    target_learner_id = body.learner_id if is_staff else UUID(str(current_user["id"]))
+
     if not body.answers:
         raise AppError("EMPTY_SUBMISSION", "Submit at least one answer", status_code=422)
 
@@ -486,7 +493,7 @@ async def submit_practice_test(
                     """
                 ),
                 {
-                    "learner_id": str(body.learner_id),
+                    "learner_id": str(target_learner_id),
                     "score": score,
                     "total": total,
                     "passed": passed_readiness,

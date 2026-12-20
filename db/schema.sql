@@ -28,6 +28,7 @@ CREATE TYPE lesson_status AS ENUM (
 
 CREATE TYPE lead_stage AS ENUM (
     'new',
+    'contacted',
     'trial_booked',
     'converted',
     'lost'

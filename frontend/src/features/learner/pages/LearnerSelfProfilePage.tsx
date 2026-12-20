@@ -25,9 +25,10 @@ import {
 } from '../schemas'
 
 export function LearnerSelfProfilePage() {
-  const { data, isLoading, isError, refetch } = useLearnerDashboard()
+  const { data, isLoading, isError, error, refetch } = useLearnerDashboard()
   const updateProfile = useUpdateLearnerProfile()
   const [savedBanner, setSavedBanner] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
   const {
     register,
@@ -63,6 +64,7 @@ export function LearnerSelfProfilePage() {
       <ErrorState
         title="Unable to load your profile"
         message="Could not fetch learner profile details. Please retry."
+        error={error}
         onRetry={() => void refetch()}
       />
     )
@@ -72,8 +74,15 @@ export function LearnerSelfProfilePage() {
 
   const onSubmit = async (values: LearnerProfileUpdateValues) => {
     setSavedBanner(false)
-    await updateProfile.mutateAsync(values)
-    setSavedBanner(true)
+    setSaveError(null)
+    try {
+      await updateProfile.mutateAsync(values)
+      setSavedBanner(true)
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : 'Unable to save profile changes.'
+      )
+    }
   }
 
   return (
@@ -184,6 +193,12 @@ export function LearnerSelfProfilePage() {
                 )}
               </div>
 
+              {saveError && (
+                <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
+                  {saveError}
+                </div>
+              )}
+
               {savedBanner && (
                 <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300">
                   <CheckCircle2 className="size-4" />
@@ -215,21 +230,21 @@ export function LearnerSelfProfilePage() {
             <CardContent className="space-y-2.5 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Total Course Fee</span>
-                <span className="font-medium">
-                  ₹{(enrollment?.totalFee ?? 8500).toLocaleString('en-IN')}
+                <span className="font-medium tabular-nums">
+                  ₹{(enrollment?.totalFee ?? 0).toLocaleString('en-IN')}
                 </span>
               </div>
               <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
                 <span>Amount Paid</span>
-                <span>
-                  ₹{(enrollment?.paidAmount ?? 6000).toLocaleString('en-IN')}
+                <span className="tabular-nums">
+                  ₹{(enrollment?.paidAmount ?? 0).toLocaleString('en-IN')}
                 </span>
               </div>
               <Separator />
               <div className="flex justify-between font-bold">
                 <span>Outstanding Balance</span>
-                <span className="text-amber-700 dark:text-amber-400">
-                  ₹{(enrollment?.balance ?? learner.pendingAmount).toLocaleString('en-IN')}
+                <span className="text-amber-700 tabular-nums dark:text-amber-400">
+                  ₹{(enrollment?.balance ?? learner.pendingAmount ?? 0).toLocaleString('en-IN')}
                 </span>
               </div>
               <p className="pt-1 text-xs text-muted-foreground">

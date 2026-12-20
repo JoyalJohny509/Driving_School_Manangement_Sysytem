@@ -10,15 +10,16 @@ export const ACTIVE_LEARNER_ID = 'LRN-2001'
 export const DEFAULT_PASSING_PERCENT = 70
 export const TEST_DURATION_SECONDS = 600 // 10 minutes
 
-export const THEORY_CATEGORY_LABELS: Record<
-  PracticeQuestion['category'],
-  string
-> = {
+export const THEORY_CATEGORY_LABELS: Record<string, string> = {
   indian_road_signs: 'Indian Road Signs',
+  road_signs: 'Road Signs',
   traffic_rules: 'Traffic Rules & Regulations',
   road_safety: 'Road Safety',
+  safety: 'Road Safety',
   driving_signals: 'Driving Signals',
   general_knowledge: 'General Driving Knowledge',
+  right_of_way: 'Right of Way',
+  penalties: 'Penalties',
 }
 
 export const MOCK_THEORY_QUESTIONS: PracticeQuestion[] = [
