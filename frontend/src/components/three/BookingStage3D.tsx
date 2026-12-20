@@ -64,7 +64,7 @@ function HomePickupPin({ color }: { color: string }) {
   })
 
   return (
-    <group position={[1.45, 0, 1.18]}>
+    <group position={[-1.58, 0, 1.14]}>
       {/* Expanding curbside GPS ring */}
       <group ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
         <mesh>
@@ -109,7 +109,7 @@ function getLightingPreset(
       sunPos: [6, 3.2, 4] as [number, number, number],
       lightsOn: true,
       ringColor: tokens.statusWarning,
-      label: '7:00 AM Sunrise',
+      label: '6–9 AM',
     }
   }
   if (timeOfDay === 'evening') {
@@ -121,7 +121,7 @@ function getLightingPreset(
       sunPos: [-6, 2.2, 3] as [number, number, number],
       lightsOn: true,
       ringColor: tokens.accentBlue,
-      label: '6:30 PM Dusk',
+      label: '6–8 PM',
     }
   }
   return {
@@ -205,7 +205,7 @@ export function BookingStage3D({
         </Badge>
         {homePickup && (
           <Badge className="gap-1 bg-accent-blue text-white">
-            Home Pick-up Pin
+            Home Pick-up
           </Badge>
         )}
         {label && (

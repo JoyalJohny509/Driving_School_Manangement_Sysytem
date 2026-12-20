@@ -299,9 +299,34 @@ export const schedulingApi = {
     return { vehicle: updatedVehicle, affectedLessons }
   },
 
-  async getLessons(): Promise<ScheduledLesson[]> {
+  async getLessons(params?: {
+    date?: string
+    startDate?: string
+    endDate?: string
+    instructorId?: string
+    vehicleId?: string
+    status?: string
+  }): Promise<ScheduledLesson[]> {
     if (!USE_MOCKS) {
-      const res = await apiRequest<BackendListResponse<BackendLesson>>('/lessons')
+      const qs = new URLSearchParams()
+      if (params?.startDate) qs.set('start_date', params.startDate)
+      if (params?.endDate) qs.set('end_date', params.endDate)
+      if (params?.date && !params?.startDate && !params?.endDate) {
+        qs.set('date', params.date)
+      }
+      if (params?.instructorId && params.instructorId !== 'all') {
+        qs.set('instructor_id', params.instructorId)
+      }
+      if (params?.vehicleId && params.vehicleId !== 'all') {
+        qs.set('vehicle_id', params.vehicleId)
+      }
+      if (params?.status && params.status !== 'all') {
+        qs.set('status', params.status)
+      }
+      const query = qs.toString()
+      const res = await apiRequest<BackendListResponse<BackendLesson>>(
+        query ? `/lessons?${query}` : '/lessons'
+      )
       return res.items.map(mapBackendLesson)
     }
     await delay()

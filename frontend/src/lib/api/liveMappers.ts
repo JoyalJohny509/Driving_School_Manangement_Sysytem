@@ -207,6 +207,7 @@ export interface BackendLesson {
   instructor_name?: string | null
   vehicle_id: string
   vehicle_reg?: string | null
+  vehicle_model?: string | null
   vehicle_kind: 'car' | 'scooter'
   start_time: string
   end_time: string
@@ -241,6 +242,7 @@ export function mapBackendLesson(row: BackendLesson): ScheduledLesson {
     instructorName: row.instructor_name || 'Instructor',
     vehicleId: row.vehicle_id,
     vehicleRegistration: row.vehicle_reg || 'Vehicle',
+    vehicleModel: row.vehicle_model || undefined,
     courseId: row.enrollment_id || '',
     courseName: row.vehicle_kind === 'scooter' ? 'Scooter Course' : 'Car Course',
     lessonType: row.is_extra_lesson ? 'extra' : row.vehicle_kind,
@@ -248,7 +250,15 @@ export function mapBackendLesson(row: BackendLesson): ScheduledLesson {
     startTime: timePart,
     durationMinutes,
     pickupLocation: row.home_pickup ? 'Home Pickup' : 'Main Centre',
+    homePickup: Boolean(row.home_pickup),
     status,
+    rawStatus:
+      row.status === 'reassigned' ||
+      row.status === 'completed' ||
+      row.status === 'cancelled' ||
+      row.status === 'late_cancelled'
+        ? row.status
+        : 'scheduled',
     lateCancelled: row.status === 'late_cancelled',
   }
 }
